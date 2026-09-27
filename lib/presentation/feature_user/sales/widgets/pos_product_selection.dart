@@ -31,6 +31,8 @@ class PosProductSelection extends ConsumerStatefulWidget {
     required this.onCartItemRemoved,
     required this.onAddUnitToCart,
     required this.onProceedToPayment,
+    this.active = true,
+    this.hasPendingBarcode,
   });
 
   final List<PosCartItem> cart;
@@ -43,6 +45,8 @@ class PosProductSelection extends ConsumerStatefulWidget {
   final void Function(int index) onCartItemRemoved;
   final void Function(ProductSellingUnitModel unit) onAddUnitToCart;
   final VoidCallback onProceedToPayment;
+  final bool active;
+  final bool Function()? hasPendingBarcode;
 
   @override
   ConsumerState<PosProductSelection> createState() =>
@@ -50,6 +54,85 @@ class PosProductSelection extends ConsumerStatefulWidget {
 }
 
 class _PosProductSelectionState extends ConsumerState<PosProductSelection> {
+  final _selectionScope = FocusScopeNode(debugLabel: 'pos-selection');
+  final _cartFocus = FocusNode(debugLabel: 'pos-cart');
+
+  KeyEventResult _handleCartKey(KeyEvent event) {
+    final focus = FocusManager.instance.primaryFocus;
+    if (!widget.active ||
+        !TickerMode.valuesOf(context).enabled ||
+        ModalRoute.of(context)?.isCurrent == false ||
+        focus == null ||
+        !focus.ancestors.contains(_selectionScope) ||
+        (event is! KeyDownEvent && event is! KeyRepeatEvent)) {
+      return KeyEventResult.ignored;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isControlPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+    final inCart = focus == _cartFocus || focus.ancestors.contains(_cartFocus);
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.tab) {
+      if (event is KeyDownEvent) {
+        if (inCart) {
+          _searchFocus.requestFocus();
+        } else {
+          _closeSearchOverlay();
+          _cartFocus.requestFocus();
+        }
+      }
+      return KeyEventResult.handled;
+    }
+    if (!inCart || keyboard.isShiftPressed) return KeyEventResult.ignored;
+    if (key == LogicalKeyboardKey.arrowUp ||
+        key == LogicalKeyboardKey.arrowDown) {
+      if (widget.cart.isNotEmpty) {
+        final delta = key == LogicalKeyboardKey.arrowDown ? 1 : -1;
+        final current = widget.selectedCartIndex;
+        widget.onCartRowSelected(
+          current == null
+              ? (delta > 0 ? 0 : widget.cart.length - 1)
+              : (current + delta).clamp(0, widget.cart.length - 1),
+        );
+      }
+    } else if (key == LogicalKeyboardKey.arrowLeft ||
+        key == LogicalKeyboardKey.arrowRight) {
+      final index = widget.selectedCartIndex;
+      if (index != null && index >= 0 && index < widget.cart.length) {
+        final item = widget.cart[index];
+        final quantity =
+            item.quantity + (key == LogicalKeyboardKey.arrowRight ? 1 : -1);
+        if (quantity <= 0) {
+          widget.onCartItemRemoved(index);
+        } else {
+          widget.onCartItemUpdated(index, item.copyWith(quantity: quantity));
+        }
+      }
+    } else if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      if (widget.hasPendingBarcode?.call() == true) {
+        return KeyEventResult.ignored;
+      }
+      if (event is KeyDownEvent) widget.onProceedToPayment();
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  @override
+  void didUpdateWidget(PosProductSelection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.active) _cartFocus.requestFocus();
+      });
+    }
+  }
+
   // ── Search ────────────────────────────────────────────────────────────────
   final _searchController = TextEditingController();
   final _searchFocus = FocusNode(debugLabel: 'pos-search');
@@ -71,12 +154,16 @@ class _PosProductSelectionState extends ConsumerState<PosProductSelection> {
   @override
   void initState() {
     super.initState();
+    FocusManager.instance.addEarlyKeyEventHandler(_handleCartKey);
     _searchFocus.addListener(_onSearchFocusChanged);
     _loadCategories();
   }
 
   @override
   void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_handleCartKey);
+    _cartFocus.dispose();
+    _selectionScope.dispose();
     _searchFocus.removeListener(_onSearchFocusChanged);
     _searchFocus.dispose();
     _searchController.dispose();
@@ -213,6 +300,7 @@ class _PosProductSelectionState extends ConsumerState<PosProductSelection> {
       if (!mounted) return;
       if (units.isNotEmpty) {
         widget.onAddUnitToCart(units.first);
+        _cartFocus.requestFocus();
       }
     } on ApiException catch (e) {
       if (mounted) AppSnackBar.error(context, e.message);
@@ -236,9 +324,13 @@ class _PosProductSelectionState extends ConsumerState<PosProductSelection> {
       }
       if (units.length == 1) {
         widget.onAddUnitToCart(units.first);
+        _cartFocus.requestFocus();
       } else {
         final chosen = await _showUnitPicker(product.name, units);
-        if (chosen != null && mounted) widget.onAddUnitToCart(chosen);
+        if (chosen != null && mounted) {
+          widget.onAddUnitToCart(chosen);
+          _cartFocus.requestFocus();
+        }
       }
     } on ApiException catch (e) {
       if (mounted) AppSnackBar.error(context, e.message);
@@ -291,77 +383,84 @@ class _PosProductSelectionState extends ConsumerState<PosProductSelection> {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(gradient: AppGradients.background),
-      child: GestureDetector(
-        onTap: _closeSearchOverlay,
-        behavior: HitTestBehavior.translucent,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final isWide = AppBreakpoints.isDesktop(width);
-            final compact = AppBreakpoints.isPhone(width);
-            final gutter = compact ? AppSpacing.sm : AppSpacing.md;
+    return FocusScope(
+      node: _selectionScope,
+      child: DecoratedBox(
+        decoration: const BoxDecoration(gradient: AppGradients.background),
+        child: GestureDetector(
+          onTap: _closeSearchOverlay,
+          behavior: HitTestBehavior.translucent,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final isWide = AppBreakpoints.isDesktop(width);
+              final compact = AppBreakpoints.isPhone(width);
+              final gutter = compact ? AppSpacing.sm : AppSpacing.md;
 
-            final cartPanel = _CartPanel(
-              cart: widget.cart,
-              selectedIndex: widget.selectedCartIndex,
-              subtotal: _subtotal,
-              compact: compact,
-              onRowSelected: widget.onCartRowSelected,
-              onItemUpdated: widget.onCartItemUpdated,
-              onItemRemoved: widget.onCartItemRemoved,
-              onProceed: widget.onProceedToPayment,
-            );
+              final cartPanel = Focus(
+                focusNode: _cartFocus,
+                autofocus: widget.active,
+                child: _CartPanel(
+                  cart: widget.cart,
+                  selectedIndex: widget.selectedCartIndex,
+                  subtotal: _subtotal,
+                  compact: compact,
+                  onRowSelected: widget.onCartRowSelected,
+                  onItemUpdated: widget.onCartItemUpdated,
+                  onItemRemoved: widget.onCartItemRemoved,
+                  onProceed: widget.onProceedToPayment,
+                ),
+              );
 
-            final browsePanel = _BrowsePanel(
-              searchKey: _searchKey,
-              searchLink: _searchLayerLink,
-              searchController: _searchController,
-              searchFocus: _searchFocus,
-              searchLoading: _searchLoading,
-              onSearchChanged: _onSearchChanged,
-              onSearchCleared: () {
-                _searchController.clear();
-                _closeSearchOverlay();
-                setState(() {});
-              },
-              categories: _categories,
-              categoriesLoading: _categoriesLoading,
-              selectedCategoryId: _selectedCategoryId,
-              onCategorySelected: _onCategorySelected,
-              products: _gridProducts,
-              gridLoading: _gridLoading,
-              compact: compact,
-              onProductTapped: _onProductTileTapped,
-            );
+              final browsePanel = _BrowsePanel(
+                searchKey: _searchKey,
+                searchLink: _searchLayerLink,
+                searchController: _searchController,
+                searchFocus: _searchFocus,
+                searchLoading: _searchLoading,
+                onSearchChanged: _onSearchChanged,
+                onSearchCleared: () {
+                  _searchController.clear();
+                  _closeSearchOverlay();
+                  setState(() {});
+                },
+                categories: _categories,
+                categoriesLoading: _categoriesLoading,
+                selectedCategoryId: _selectedCategoryId,
+                onCategorySelected: _onCategorySelected,
+                products: _gridProducts,
+                gridLoading: _gridLoading,
+                compact: compact,
+                onProductTapped: _onProductTileTapped,
+              );
 
-            if (isWide) {
+              if (isWide) {
+                return Padding(
+                  padding: EdgeInsets.all(gutter),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(flex: 5, child: cartPanel),
+                      SizedBox(width: gutter),
+                      Expanded(flex: 4, child: browsePanel),
+                    ],
+                  ),
+                );
+              }
+
               return Padding(
                 padding: EdgeInsets.all(gutter),
-                child: Row(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(flex: 5, child: cartPanel),
-                    SizedBox(width: gutter),
-                    Expanded(flex: 4, child: browsePanel),
+                    Expanded(flex: 5, child: browsePanel),
+                    SizedBox(height: gutter),
+                    Expanded(flex: 4, child: cartPanel),
                   ],
                 ),
               );
-            }
-
-            return Padding(
-              padding: EdgeInsets.all(gutter),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(flex: 5, child: browsePanel),
-                  SizedBox(height: gutter),
-                  Expanded(flex: 4, child: cartPanel),
-                ],
-              ),
-            );
-          },
+            },
+          ),
         ),
       ),
     );
@@ -403,24 +502,22 @@ class _CartPanel extends StatelessWidget {
         children: [
           _CartHeader(lines: cart.length, units: _units),
           Expanded(
-            child: cart.isEmpty
-                ? const _EmptyCart()
-                : SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.smMd,
-                      AppSpacing.sm,
-                      AppSpacing.smMd,
-                      AppSpacing.md,
-                    ),
-                    child: _CartTable(
-                      cart: cart,
-                      selectedIndex: selectedIndex,
-                      compact: compact,
-                      onRowSelected: onRowSelected,
-                      onItemUpdated: onItemUpdated,
-                      onItemRemoved: onItemRemoved,
-                    ),
-                  ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.smMd,
+                AppSpacing.sm,
+                AppSpacing.smMd,
+                AppSpacing.md,
+              ),
+              child: _CartTable(
+                cart: cart,
+                selectedIndex: selectedIndex,
+                compact: compact,
+                onRowSelected: onRowSelected,
+                onItemUpdated: onItemUpdated,
+                onItemRemoved: onItemRemoved,
+              ),
+            ),
           ),
           _TotalsFooter(
             lines: cart.length,
@@ -506,7 +603,7 @@ class _EmptyCart extends StatelessWidget {
 // Cart table
 // ─────────────────────────────────────────────────────────────────────────────
 
-class _CartTable extends StatelessWidget {
+class _CartTable extends StatefulWidget {
   const _CartTable({
     required this.cart,
     required this.selectedIndex,
@@ -523,6 +620,98 @@ class _CartTable extends StatelessWidget {
   final void Function(int index, PosCartItem updated) onItemUpdated;
   final void Function(int index) onItemRemoved;
 
+  @override
+  State<_CartTable> createState() => _CartTableState();
+}
+
+class _CartTableState extends State<_CartTable> {
+  final _listKey = GlobalKey<AnimatedListState>();
+  late List<PosCartItem> _items;
+  static const _duration = Duration(milliseconds: 420);
+
+  bool get compact => widget.compact;
+  int? get selectedIndex => widget.selectedIndex;
+  List<PosCartItem> get cart => widget.cart;
+
+  Object _identity(PosCartItem item) => (item.productId, item.sellingUnitId);
+  int _index(PosCartItem item) =>
+      cart.indexWhere((current) => _identity(current) == _identity(item));
+
+  void onRowSelected(int index) {
+    if (index >= 0) widget.onRowSelected(index);
+  }
+
+  void onItemUpdated(int index, PosCartItem item) {
+    if (index >= 0) widget.onItemUpdated(index, item);
+  }
+
+  void onItemRemoved(int index) {
+    if (index >= 0) widget.onItemRemoved(index);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _items = List.of(cart);
+  }
+
+  @override
+  void didUpdateWidget(_CartTable oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Keep snapshots: the parent mutates its cart list in place.
+    for (var i = _items.length - 1; i >= 0; i--) {
+      if (_index(_items[i]) < 0) {
+        final removed = _items.removeAt(i);
+        _listKey.currentState?.removeItem(
+          i,
+          (context, animation) =>
+              _animatedRow(removed, animation, removing: true),
+          duration: _duration,
+        );
+      }
+    }
+    for (var i = 0; i < cart.length; i++) {
+      if (i >= _items.length || _identity(_items[i]) != _identity(cart[i])) {
+        _items.insert(i, cart[i]);
+        _listKey.currentState?.insertItem(i, duration: _duration);
+      } else {
+        _items[i] = cart[i];
+      }
+    }
+  }
+
+  Widget _animatedRow(
+    PosCartItem item,
+    Animation<double> animation, {
+    bool removing = false,
+  }) {
+    final motion = animation.drive(CurveTween(curve: Curves.easeInOutCubic));
+    return IgnorePointer(
+      ignoring: removing,
+      child: ExcludeFocus(
+        excluding: removing,
+        child: SizeTransition(
+          sizeFactor: motion,
+          alignment: Alignment.topCenter,
+          child: FadeTransition(
+            opacity: motion,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(-0.08, 0),
+                end: Offset.zero,
+              ).animate(motion),
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.96, end: 1).animate(motion),
+                alignment: Alignment.centerLeft,
+                child: _row(item, removing),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Map<int, TableColumnWidth> _columnWidths() {
     final widths = <int, TableColumnWidth>{
       0: const FixedColumnWidth(4), // selection bar
@@ -538,126 +727,150 @@ class _CartTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Table(
-      columnWidths: _columnWidths(),
-      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TableRow(
-          children: [
-            const SizedBox.shrink(),
-            _th('Product'),
-            _th('Qty', align: TextAlign.center),
-            if (!compact) _th('Rate', align: TextAlign.right),
-            _th('Amount', align: TextAlign.right),
-            const SizedBox.shrink(),
-          ],
-        ),
-        for (var i = 0; i < cart.length; i++)
-          TableRow(
-            // No borderRadius here: a BoxDecoration with a one-sided (non
-            // uniform) border asserts if it is also given a radius.
-            decoration: BoxDecoration(
-              color: i == selectedIndex ? AppColors.primarySoft : null,
-              border: Border(
-                bottom: BorderSide(
-                  color: AppColors.border.withValues(alpha: 0.7),
-                ),
-              ),
-            ),
+        if (_items.isNotEmpty)
+          Table(
+            columnWidths: _columnWidths(),
             children: [
-              // Accent bar marking the highlighted row.
-              TableCell(
-                verticalAlignment: TableCellVerticalAlignment.fill,
-                child: i == selectedIndex
-                    ? Container(
-                        margin: const EdgeInsets.symmetric(vertical: 6),
-                        decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          borderRadius: AppBorderRadius.radiusFull,
-                        ),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onRowSelected(i),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.sm,
-                    AppSpacing.smMd,
-                    AppSpacing.xs,
-                    AppSpacing.smMd,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        cart[i].productName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.bodySmall.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        _metaLine(cart[i]),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.caption,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              _QtyStepper(
-                item: cart[i],
-                onChanged: (updated) => onItemUpdated(i, updated),
-              ),
-              if (!compact)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.xs,
-                  ),
-                  child: Text(
-                    formatMoneyAmount(cart[i].rate),
-                    textAlign: TextAlign.right,
-                    style: AppTypography.priceSmall.copyWith(
-                      color: AppColors.textSecondary,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-                child: Text(
-                  formatMoneyAmount(cart[i].lineTotal),
-                  textAlign: TextAlign.right,
-                  style: AppTypography.priceSmall.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.close_rounded, size: 15),
-                color: AppColors.textMuted,
-                hoverColor: AppColors.errorSoft,
-                tooltip: 'Remove',
-                onPressed: () => onItemRemoved(i),
-                padding: EdgeInsets.zero,
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(
-                  width: 30,
-                  height: 30,
-                ),
+              TableRow(
+                children: [
+                  const SizedBox.shrink(),
+                  _th('Product'),
+                  _th('Qty', align: TextAlign.center),
+                  if (!compact) _th('Rate', align: TextAlign.right),
+                  _th('Amount', align: TextAlign.right),
+                  const SizedBox.shrink(),
+                ],
               ),
             ],
+          ),
+        AnimatedList(
+          key: _listKey,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          initialItemCount: _items.length,
+          itemBuilder: (context, index, animation) =>
+              _animatedRow(_items[index], animation),
+        ),
+        if (_items.isEmpty)
+          TweenAnimationBuilder<double>(
+            duration: _duration,
+            tween: Tween(begin: 0, end: 1),
+            curve: const Interval(0.5, 1, curve: Curves.easeOut),
+            builder: (context, value, child) =>
+                Opacity(opacity: value, child: child),
+            child: const _EmptyCart(),
           ),
       ],
     );
   }
+
+  Widget _row(PosCartItem item, bool removing) => Table(
+    key: ValueKey(_identity(item)),
+    columnWidths: _columnWidths(),
+    defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+    children: [
+      TableRow(
+        // No borderRadius here: a BoxDecoration with a one-sided (non
+        // uniform) border asserts if it is also given a radius.
+        decoration: BoxDecoration(
+          color: !removing && _index(item) == selectedIndex
+              ? AppColors.primarySoft
+              : null,
+          border: Border(
+            bottom: BorderSide(color: AppColors.border.withValues(alpha: 0.7)),
+          ),
+        ),
+        children: [
+          // Accent bar marking the highlighted row.
+          TableCell(
+            verticalAlignment: TableCellVerticalAlignment.fill,
+            child: !removing && _index(item) == selectedIndex
+                ? Container(
+                    margin: const EdgeInsets.symmetric(vertical: 6),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary,
+                      borderRadius: AppBorderRadius.radiusFull,
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onRowSelected(_index(item)),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.sm,
+                AppSpacing.smMd,
+                AppSpacing.xs,
+                AppSpacing.smMd,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    item.productName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.bodySmall.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _metaLine(item),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.caption,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          _QtyStepper(
+            item: item,
+            onChanged: (updated) => onItemUpdated(_index(item), updated),
+          ),
+          if (!compact)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+              child: Text(
+                formatMoneyAmount(item.rate),
+                textAlign: TextAlign.right,
+                style: AppTypography.priceSmall.copyWith(
+                  color: AppColors.textSecondary,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+            child: Text(
+              formatMoneyAmount(item.lineTotal),
+              textAlign: TextAlign.right,
+              style: AppTypography.priceSmall.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.close_rounded, size: 15),
+            color: AppColors.textMuted,
+            hoverColor: AppColors.errorSoft,
+            tooltip: 'Remove',
+            onPressed: () => onItemRemoved(_index(item)),
+            padding: EdgeInsets.zero,
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+          ),
+        ],
+      ),
+    ],
+  );
 
   String _metaLine(PosCartItem item) {
     final unit = item.sellingUnitLabel;
@@ -726,15 +939,16 @@ class _QtyStepperState extends State<_QtyStepper> {
 
   void _commit() {
     final qty = double.tryParse(_ctrl.text.trim()) ?? widget.item.quantity;
-    final clamped = qty < 0.01 ? 0.01 : qty;
+    final clamped = qty.isFinite
+        ? qty.clamp(0.0, double.infinity)
+        : widget.item.quantity;
     _ctrl.text = _format(clamped);
     widget.onChanged(widget.item.copyWith(quantity: clamped));
     setState(() => _editing = false);
   }
 
   void _step(double delta) {
-    final next = widget.item.quantity + delta;
-    if (next < 0.01) return;
+    final next = (widget.item.quantity + delta).clamp(0.0, double.infinity);
     widget.onChanged(widget.item.copyWith(quantity: next));
   }
 
@@ -906,7 +1120,8 @@ class _TotalsFooter extends StatelessWidget {
               children: [
                 KeyHint(keyLabel: 'Enter', action: 'Pay'),
                 KeyHint(keyLabel: 'Up / Down', action: 'Pick row'),
-                KeyHint(keyLabel: '+ / -', action: 'Quantity'),
+                KeyHint(keyLabel: 'Left / Right', action: 'Quantity'),
+                KeyHint(keyLabel: 'Tab', action: 'Switch panels'),
               ],
             ),
           ],

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/core.dart';
 
-enum AdminRowAction { edit, resetPassword, provision, retire }
+enum AdminRowAction { edit, resetPassword, provision }
 
 /// The per-row action menu shared by the table (desktop) and card (mobile)
 /// layouts, so the set of actions and their icons/labels only live once.
@@ -46,33 +46,20 @@ class AdminRowActionsMenu extends StatelessWidget {
             label: 'Re-provision schema',
           ),
         ),
-        PopupMenuItem(
-          value: AdminRowAction.retire,
-          child: _MenuRow(
-            icon: Icons.block_outlined,
-            label: 'Retire mart',
-            destructive: true,
-          ),
-        ),
       ],
     );
   }
 }
 
 class _MenuRow extends StatelessWidget {
-  const _MenuRow({
-    required this.icon,
-    required this.label,
-    this.destructive = false,
-  });
+  const _MenuRow({required this.icon, required this.label});
 
   final IconData icon;
   final String label;
-  final bool destructive;
 
   @override
   Widget build(BuildContext context) {
-    final color = destructive ? AppColors.error : AppColors.textPrimary;
+    const color = AppColors.textPrimary;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

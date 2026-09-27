@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/core.dart';
-import '../../../../core/network/api_exception.dart';
 import '../../../../data/models/models_user/inventory_products_model.dart';
 import '../../../shared/widgets/section_ui.dart';
 import '../controllers/inventory_product_detail_controller.dart';
@@ -13,7 +12,6 @@ import '../widgets/inventory_product_selling_unit_dialog.dart';
 import '../widgets/inventory_product_selling_unit_section.dart';
 import '../widgets/inventory_product_vat_history_dialog.dart';
 import '../widgets/inventory_products_badges.dart';
-import '../widgets/inventory_products_confirm_dialog.dart';
 import '../widgets/product_thumb.dart';
 
 /// One product's detail page: its record and its trading configuration —
@@ -86,29 +84,6 @@ class InventoryProductDetailScreen extends ConsumerWidget {
           unitLabel: '${unit.unit.name} (${unit.unit.symbol})',
         );
         break;
-      case ProductPurchaseUnitRowAction.remove:
-        final confirmed = await showInventoryProductConfirmDialog(
-          context,
-          title: 'Remove purchase unit',
-          message:
-              '${unit.unit.name} (${unit.unit.symbol}) will no longer be a way '
-              'to buy this product.',
-          confirmLabel: 'Remove',
-          destructive: true,
-        );
-        if (confirmed != true || !context.mounted) return;
-        try {
-          final message = await _notifier(ref).removePurchaseUnit(unit.id);
-          if (context.mounted) {
-            AppSnackBar.success(
-              context,
-              message.trim().isEmpty ? 'Purchase unit removed.' : message,
-            );
-          }
-        } on ApiException catch (e) {
-          if (context.mounted) AppSnackBar.error(context, e.message);
-        }
-        break;
     }
   }
 
@@ -147,29 +122,6 @@ class InventoryProductDetailScreen extends ConsumerWidget {
         );
         if (result == true && context.mounted) {
           AppSnackBar.success(context, 'Selling unit updated.');
-        }
-        break;
-      case ProductSellingUnitRowAction.remove:
-        final confirmed = await showInventoryProductConfirmDialog(
-          context,
-          title: 'Remove selling unit',
-          message:
-              '${unit.unit.name} (${unit.unit.symbol}) will no longer be a way '
-              'to sell this product.',
-          confirmLabel: 'Remove',
-          destructive: true,
-        );
-        if (confirmed != true || !context.mounted) return;
-        try {
-          final message = await _notifier(ref).removeSellingUnit(unit.id);
-          if (context.mounted) {
-            AppSnackBar.success(
-              context,
-              message.trim().isEmpty ? 'Selling unit removed.' : message,
-            );
-          }
-        } on ApiException catch (e) {
-          if (context.mounted) AppSnackBar.error(context, e.message);
         }
         break;
     }
@@ -315,7 +267,6 @@ class InventoryProductDetailScreen extends ConsumerWidget {
               const SizedBox(height: AppSpacing.md),
               InventoryProductPurchaseUnitSection(
                 units: product.purchaseUnits,
-                busyIds: state.busyPurchaseUnitIds,
                 onAdd: () => _addPurchaseUnit(context, ref),
                 onAction: (unit, action) =>
                     _handlePurchaseUnitAction(context, ref, unit, action),
@@ -323,7 +274,6 @@ class InventoryProductDetailScreen extends ConsumerWidget {
               const SizedBox(height: AppSpacing.md),
               InventoryProductSellingUnitSection(
                 units: product.sellingUnits,
-                busyIds: state.busySellingUnitIds,
                 onAdd: () => _addSellingUnit(context, ref),
                 onAction: (unit, action) =>
                     _handleSellingUnitAction(context, ref, unit, action),

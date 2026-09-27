@@ -3,10 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/core.dart';
-import '../../../../core/network/api_exception.dart';
 import '../../../../data/models/models_user/staff_model.dart';
 import '../controllers/staff_management_controller.dart';
-import '../widgets/staff_confirm_dialog.dart';
 import '../widgets/staff_list_card.dart';
 import '../widgets/staff_pagination_bar.dart';
 import '../widgets/staff_reset_password_dialog.dart';
@@ -16,7 +14,7 @@ import '../widgets/staff_toolbar.dart';
 
 /// Staff landing screen: the signed-in mart's staff accounts, with search,
 /// filtering, pagination, and the full lifecycle of actions the
-/// `/admin/staff` endpoints expose (hire, edit, reset password, retire).
+/// `/admin/staff` endpoints expose (hire, edit, reset password).
 ///
 /// Rendered as a branch of [AdminShellScreen] — no [Scaffold]/`AppBar` of
 /// its own, those live on the shell.
@@ -81,31 +79,11 @@ class _StaffManagementScreenState extends ConsumerState<StaffManagementScreen> {
         if (message != null && mounted) {
           AppSnackBar.success(
             context,
-            _clearMessage(message, 'New password set for ${staff.displayName}.'),
+            _clearMessage(
+              message,
+              'New password set for ${staff.displayName}.',
+            ),
           );
-        }
-        break;
-      case StaffRowAction.retire:
-        final confirmed = await showStaffConfirmDialog(
-          context,
-          title: 'Retire staff',
-          message:
-              '${staff.displayName} will lose access to this mart. This can '
-              'be undone later by an admin.',
-          confirmLabel: 'Retire',
-          destructive: true,
-        );
-        if (confirmed != true) return;
-        try {
-          final message = await _controller.retireStaff(staff.id);
-          if (mounted) {
-            AppSnackBar.success(
-              context,
-              _clearMessage(message, '${staff.displayName} has been retired.'),
-            );
-          }
-        } on ApiException catch (e) {
-          if (mounted) AppSnackBar.error(context, e.message);
         }
         break;
     }
@@ -124,7 +102,9 @@ class _StaffManagementScreenState extends ConsumerState<StaffManagementScreen> {
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: AppBreakpoints.contentMaxWidth),
+        constraints: const BoxConstraints(
+          maxWidth: AppBreakpoints.contentMaxWidth,
+        ),
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
           child: Column(
@@ -169,7 +149,10 @@ class _StaffManagementScreenState extends ConsumerState<StaffManagementScreen> {
     }
 
     if (state.error != null) {
-      return AppEmptyState.error(message: state.error, onAction: _controller.refresh);
+      return AppEmptyState.error(
+        message: state.error,
+        onAction: _controller.refresh,
+      );
     }
 
     if (state.isEmpty) {

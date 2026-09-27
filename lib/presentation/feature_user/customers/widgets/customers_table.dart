@@ -12,12 +12,10 @@ class CustomersTable extends StatelessWidget {
   const CustomersTable({
     super.key,
     required this.customers,
-    required this.busyIds,
     required this.onAction,
   });
 
   final List<CustomerModel> customers;
-  final Set<int> busyIds;
   final void Function(CustomerModel customer, CustomerRowAction action)
   onAction;
 
@@ -132,7 +130,6 @@ class CustomersTable extends StatelessWidget {
                     ),
                     DataCell(
                       CustomerRowActionsMenu(
-                        isBusy: busyIds.contains(customer.id),
                         onSelected: (action) => onAction(customer, action),
                       ),
                     ),

@@ -38,23 +38,23 @@ class AdminManagementState {
   });
 
   factory AdminManagementState.initial() => const AdminManagementState(
-        admins: [],
-        isLoading: true,
-        error: null,
-        search: '',
-        statusFilter: null,
-        // The backend's pages are 1-indexed (page 1 is the first page) — a
-        // request for page 0 silently gets clamped to page 1 there, so
-        // starting our own counter at 0 meant "next page" only ever asked
-        // for page 1 again instead of advancing to page 2.
-        pageNumber: 1,
-        pageSize: 20,
-        totalPages: 0,
-        totalElements: 0,
-        isLast: true,
-        busyIds: {},
-        isRunningMigrations: false,
-      );
+    admins: [],
+    isLoading: true,
+    error: null,
+    search: '',
+    statusFilter: null,
+    // The backend's pages are 1-indexed (page 1 is the first page) — a
+    // request for page 0 silently gets clamped to page 1 there, so
+    // starting our own counter at 0 meant "next page" only ever asked
+    // for page 1 again instead of advancing to page 2.
+    pageNumber: 1,
+    pageSize: 20,
+    totalPages: 0,
+    totalElements: 0,
+    isLast: true,
+    busyIds: {},
+    isRunningMigrations: false,
+  );
 
   final List<AdminModel> admins;
 
@@ -63,7 +63,7 @@ class AdminManagementState {
   /// spinner over stale data — a page navigation shouldn't flash content.
   final bool isLoading;
 
-  /// Set when the list failed to load. Row-level action failures (delete,
+  /// Set when the list failed to load. Row-level action failures (
   /// provision, …) are surfaced by the screen via try/catch around the
   /// controller call instead — this field is only ever about the list.
   final String? error;
@@ -77,7 +77,7 @@ class AdminManagementState {
   final int totalElements;
   final bool isLast;
 
-  /// Admin ids with a delete/reset-password/provision call in flight, so
+  /// Admin ids with a reset-password/provision call in flight, so
   /// the row can show its own inline spinner instead of blocking the page.
   final Set<String> busyIds;
 
@@ -121,7 +121,7 @@ class AdminManagementState {
 }
 
 /// Owns the admin-management screen's data: loading/paging/filtering the
-/// mart list, and every mutation (create, edit, retire, reset password,
+/// mart list, and every mutation (create, edit, reset password,
 /// re-provision, run migrations).
 ///
 /// Mutation methods rethrow [ApiException] rather than storing it in
@@ -135,7 +135,8 @@ class AdminManagementController extends Notifier<AdminManagementState> {
     return AdminManagementState.initial();
   }
 
-  AdminRemoteDataSource get _dataSource => ref.read(adminRemoteDataSourceProvider);
+  AdminRemoteDataSource get _dataSource =>
+      ref.read(adminRemoteDataSourceProvider);
 
   Future<void> refresh() => _load(page: 1);
 
@@ -207,24 +208,14 @@ class AdminManagementController extends Notifier<AdminManagementState> {
     }
   }
 
-  /// Returns the backend's own confirmation text (e.g. "Mart retired.") so
-  /// the caller can show exactly what happened rather than a guessed
-  /// message — the mart list is also refreshed so its row reflects the new
-  /// status once this completes.
-  Future<String> retireAdmin(String id) => _withBusy(id, () async {
-        final message = await _dataSource.retire(id);
-        await refresh();
-        return message;
-      });
-
-  /// Returns the backend's own confirmation text — see [retireAdmin].
+  /// Returns the backend's own password-reset confirmation text.
   Future<String> resetPassword(String id, String newPassword) =>
       _withBusy(id, () => _dataSource.resetPassword(id, newPassword));
 
   Future<void> provisionAdmin(String id) => _withBusy(id, () async {
-        await _dataSource.provision(id);
-        await refresh();
-      });
+    await _dataSource.provision(id);
+    await refresh();
+  });
 
   Future<List<String>> runMigrations() async {
     state = state.copyWith(isRunningMigrations: true);
@@ -266,6 +257,7 @@ class AdminManagementController extends Notifier<AdminManagementState> {
 /// admin-management screen) unmounts — which happens on logout — keeps a
 /// stale list from ever being visible to whoever signs in next.
 final adminManagementControllerProvider =
-    NotifierProvider.autoDispose<AdminManagementController, AdminManagementState>(
-  AdminManagementController.new,
-);
+    NotifierProvider.autoDispose<
+      AdminManagementController,
+      AdminManagementState
+    >(AdminManagementController.new);

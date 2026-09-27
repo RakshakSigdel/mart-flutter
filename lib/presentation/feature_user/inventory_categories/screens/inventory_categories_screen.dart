@@ -3,11 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/core.dart';
-import '../../../../core/network/api_exception.dart';
 import '../../../../data/models/models_user/inventory_categories_model.dart';
 import '../../../shared/widgets/section_ui.dart';
 import '../controllers/inventory_categories_controller.dart';
-import '../widgets/inventory_categories_confirm_dialog.dart';
 import '../widgets/inventory_categories_list_card.dart';
 import '../widgets/inventory_categories_pagination_bar.dart';
 import '../widgets/inventory_categories_row_actions.dart';
@@ -16,7 +14,7 @@ import '../widgets/inventory_categories_toolbar.dart';
 
 /// Categories landing screen: the signed-in mart's product category
 /// dictionary, with search, pagination, and the full lifecycle of actions
-/// the `/inventory/categories` endpoints expose (add, edit, remove, and —
+/// the `/inventory/categories` endpoints expose (add, edit, and —
 /// from the detail screen — unit-permission management).
 ///
 /// Rendered as a branch of [AdminShellScreen] — no [Scaffold]/`AppBar` of
@@ -87,36 +85,8 @@ class _InventoryCategoriesScreenState
           AppSnackBar.success(context, 'Category updated.');
         }
         break;
-      case InventoryCategoryRowAction.remove:
-        final confirmed = await showInventoryCategoryConfirmDialog(
-          context,
-          title: 'Remove category',
-          message:
-              '${category.name} will be removed. This only works while '
-              'the category has no products in it.',
-          confirmLabel: 'Remove',
-          destructive: true,
-        );
-        if (confirmed != true) return;
-        try {
-          final message = await _controller.removeCategory(category.id);
-          if (mounted) {
-            AppSnackBar.success(
-              context,
-              _clearMessage(message, '${category.name} has been removed.'),
-            );
-          }
-        } on ApiException catch (e) {
-          if (mounted) AppSnackBar.error(context, e.message);
-        }
-        break;
     }
   }
-
-  /// The backend's own confirmation text, shown as-is — falls back to a
-  /// plain-language default only if it ever sends an empty string.
-  static String _clearMessage(String backendMessage, String fallback) =>
-      backendMessage.trim().isEmpty ? fallback : backendMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -137,8 +107,7 @@ class _InventoryCategoriesScreenState
                         SectionPanelHeader(
                           icon: Icons.category_outlined,
                           eyebrow: 'PRODUCT CATEGORIES',
-                          subtitle:
-                              'Organize products and manage their allowed units',
+                          subtitle: 'Organize products and manage their allowed units',
                           trailing: IconButton(
                             tooltip: 'Refresh categories',
                             onPressed: state.isLoading
@@ -236,7 +205,6 @@ class _InventoryCategoriesScreenState
       return SingleChildScrollView(
         child: InventoryCategoriesTable(
           categories: state.categories,
-          busyIds: state.busyIds,
           onAction: _handleRowAction,
         ),
       );
@@ -250,7 +218,6 @@ class _InventoryCategoriesScreenState
         final category = state.categories[index];
         return InventoryCategoryListCard(
           category: category,
-          isBusy: state.busyIds.contains(category.id),
           onAction: (action) => _handleRowAction(category, action),
         );
       },

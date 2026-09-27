@@ -10,18 +10,16 @@ class InventoryUnitListCard extends StatelessWidget {
   const InventoryUnitListCard({
     super.key,
     required this.unit,
-    required this.isBusy,
     required this.onAction,
   });
 
   final InventoryUnitModel unit;
-  final bool isBusy;
   final ValueChanged<InventoryUnitRowAction> onAction;
 
   @override
   Widget build(BuildContext context) {
     return AppCard(
-      onTap: unit.isEditable && !isBusy
+      onTap: unit.isEditable
           ? () => onAction(InventoryUnitRowAction.edit)
           : null,
       child: Column(
@@ -41,7 +39,6 @@ class InventoryUnitListCard extends StatelessWidget {
               ),
               InventoryUnitRowActionsMenu(
                 isEditable: unit.isEditable,
-                isBusy: isBusy,
                 onSelected: onAction,
               ),
             ],

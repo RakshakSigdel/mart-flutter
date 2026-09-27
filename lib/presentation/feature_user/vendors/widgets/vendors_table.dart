@@ -11,12 +11,10 @@ class VendorsTable extends StatelessWidget {
   const VendorsTable({
     super.key,
     required this.vendors,
-    required this.busyIds,
     required this.onAction,
   });
 
   final List<VendorModel> vendors;
-  final Set<int> busyIds;
   final void Function(VendorModel vendor, VendorRowAction action) onAction;
 
   @override
@@ -85,7 +83,6 @@ class VendorsTable extends StatelessWidget {
                     ),
                     DataCell(
                       VendorRowActionsMenu(
-                        isBusy: busyIds.contains(vendor.id),
                         onSelected: (action) => onAction(vendor, action),
                       ),
                     ),

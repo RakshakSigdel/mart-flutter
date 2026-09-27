@@ -10,11 +10,19 @@ import '../../../../data/models/models_shared/commerce_model.dart';
 import '../../../../data/models/models_user/sale_model.dart';
 import '../controllers/sale_detail_controller.dart';
 import '../../../shared/widgets/section_ui.dart';
+import 'pos_keyboard.dart';
 
 /// Step 2 of the POS flow - shows the created bill summary and lets the
 /// cashier print the tax invoice, then start a new bill.
 class PosPrintStep extends ConsumerStatefulWidget {
-  const PosPrintStep({super.key, required this.sale, required this.onNewBill});
+  const PosPrintStep({
+    super.key,
+    required this.sale,
+    required this.onNewBill,
+    this.active = true,
+  });
+
+  final bool active;
 
   /// The [SaleDetailModel] returned by [SalesController.createSale]. May be
   /// null briefly if the widget is mounted before the sale is created (the
@@ -29,12 +37,46 @@ class PosPrintStep extends ConsumerStatefulWidget {
 }
 
 class _PosPrintStepState extends ConsumerState<PosPrintStep> {
+  final _paperFocus = FocusNode(debugLabel: 'receipt-paper-format');
+  final _posScope = FocusScopeNode(
+    traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
+  );
   bool _printing = false;
   TaxInvoicePaperType _paperType = TaxInvoicePaperType.mm80;
 
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active && widget.sale != null) _focusPaperFormat();
+  }
+
+  @override
+  void didUpdateWidget(PosPrintStep oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active &&
+        (!oldWidget.active || oldWidget.sale?.id != widget.sale?.id)) {
+      _focusPaperFormat();
+    }
+  }
+
+  void _focusPaperFormat() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.active && widget.sale != null) {
+        _paperFocus.requestFocus();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _paperFocus.dispose();
+    _posScope.dispose();
+    super.dispose();
+  }
+
   Future<void> _printInvoice() async {
     final sale = widget.sale;
-    if (sale == null) return;
+    if (sale == null || _printing) return;
     setState(() => _printing = true);
     try {
       final bytes = await ref
@@ -59,53 +101,65 @@ class _PosPrintStepState extends ConsumerState<PosPrintStep> {
   Widget build(BuildContext context) {
     final sale = widget.sale;
 
-    return DecoratedBox(
-      decoration: const BoxDecoration(gradient: AppGradients.background),
-      child: sale == null
-          ? const Center(
-              child: SizedBox(
-                width: 28,
-                height: 28,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.5,
-                  color: AppColors.primary,
+    return PosKeyboardNavigation(
+      scope: _posScope,
+      enabled: widget.active && !_printing,
+      child: DecoratedBox(
+        decoration: const BoxDecoration(gradient: AppGradients.background),
+        child: sale == null
+            ? const Center(
+                child: SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: AppColors.primary,
+                  ),
                 ),
-              ),
-            )
-          : LayoutBuilder(
-              builder: (context, constraints) {
-                final gutter = AppBreakpoints.isPhone(constraints.maxWidth)
-                    ? AppSpacing.sm
-                    : AppSpacing.md;
-                return Center(
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.all(gutter),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 580),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _SuccessHero(invoiceNumber: sale.invoiceNumber),
-                          SizedBox(height: gutter),
-                          _ReceiptPanel(sale: sale),
-                          SizedBox(height: gutter),
-                          _PrintPanel(
-                            paperType: _paperType,
-                            printing: _printing,
-                            onPaperTypeChanged: (pt) =>
-                                setState(() => _paperType = pt),
-                            onPrint: _printInvoice,
-                          ),
-                          SizedBox(height: gutter),
-                          _NewBillButton(onPressed: widget.onNewBill),
-                        ],
+              )
+            : LayoutBuilder(
+                builder: (context, constraints) {
+                  final gutter = AppBreakpoints.isPhone(constraints.maxWidth)
+                      ? AppSpacing.sm
+                      : AppSpacing.md;
+                  return Center(
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.all(gutter),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 580),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _SuccessHero(invoiceNumber: sale.invoiceNumber),
+                            SizedBox(height: gutter),
+                            _ReceiptPanel(sale: sale),
+                            SizedBox(height: gutter),
+                            _PrintPanel(
+                              paperFocus: _paperFocus,
+                              paperType: _paperType,
+                              printing: _printing,
+                              onPaperTypeChanged: (pt) =>
+                                  setState(() => _paperType = pt),
+                              onPrint: _printInvoice,
+                            ),
+                            SizedBox(height: gutter),
+                            _NewBillButton(
+                              onPressed: _printing ? null : widget.onNewBill,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Text(
+                              'Up/Down: move between controls · Right/Enter: open or confirm · Left: go back',
+                              style: AppTypography.caption,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                );
-              },
-            ),
+                  );
+                },
+              ),
+      ),
     );
   }
 }
@@ -307,6 +361,7 @@ class _ReceiptPanel extends StatelessWidget {
 /// Paper size plus the print action.
 class _PrintPanel extends StatelessWidget {
   const _PrintPanel({
+    required this.paperFocus,
     required this.paperType,
     required this.printing,
     required this.onPaperTypeChanged,
@@ -314,6 +369,7 @@ class _PrintPanel extends StatelessWidget {
   });
 
   final TaxInvoicePaperType paperType;
+  final FocusNode paperFocus;
   final bool printing;
   final ValueChanged<TaxInvoicePaperType> onPaperTypeChanged;
   final VoidCallback onPrint;
@@ -347,17 +403,14 @@ class _PrintPanel extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.md),
-            AppDropdownField<TaxInvoicePaperType>(
+            PosPicker<TaxInvoicePaperType>(
               label: 'Paper format',
-              value: paperType,
+              focusNode: paperFocus,
+              selectedItem: paperType,
               enabled: !printing,
-              items: [
-                for (final pt in TaxInvoicePaperType.values)
-                  DropdownMenuItem(value: pt, child: Text(pt.label)),
-              ],
-              onChanged: (pt) {
-                if (pt != null) onPaperTypeChanged(pt);
-              },
+              items: TaxInvoicePaperType.values,
+              itemLabel: (pt) => pt.label,
+              onChanged: onPaperTypeChanged,
             ),
             const SizedBox(height: AppSpacing.md),
             BrandActionButton(
@@ -376,7 +429,7 @@ class _PrintPanel extends StatelessWidget {
 class _NewBillButton extends StatelessWidget {
   const _NewBillButton({required this.onPressed});
 
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -387,6 +440,7 @@ class _NewBillButton extends StatelessWidget {
       child: InkWell(
         onTap: onPressed,
         hoverColor: AppColors.primarySoft,
+        focusColor: AppColors.primarySoft,
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.smMd),
           decoration: BoxDecoration(

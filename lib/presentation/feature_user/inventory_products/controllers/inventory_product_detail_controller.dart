@@ -10,25 +10,21 @@ import '../../../feature_shared/auth/controller/auth_controller.dart';
 
 /// Screen-level state for one product's detail page: the record itself
 /// (base info, purchase units, selling units), the unit dictionary offered
-/// to the "add a unit" pickers, and which unit rows have a remove call in
-/// flight.
+/// to the "add a unit" pickers.
 class InventoryProductDetailState {
   const InventoryProductDetailState({
     required this.isLoading,
     required this.error,
     required this.product,
     required this.unitOptions,
-    required this.busyPurchaseUnitIds,
-    required this.busySellingUnitIds,
   });
 
-  factory InventoryProductDetailState.initial() => const InventoryProductDetailState(
+  factory InventoryProductDetailState.initial() =>
+      const InventoryProductDetailState(
         isLoading: true,
         error: null,
         product: null,
         unitOptions: [],
-        busyPurchaseUnitIds: {},
-        busySellingUnitIds: {},
       );
 
   /// True while (re)loading the product itself — a full-page load, not the
@@ -43,25 +39,17 @@ class InventoryProductDetailState {
   /// `InventoryProductDetailController.ensureUnitOptionsLoaded`.
   final List<InventoryUnitModel> unitOptions;
 
-  /// Purchase/selling-unit ids with a remove call in flight.
-  final Set<int> busyPurchaseUnitIds;
-  final Set<int> busySellingUnitIds;
-
   InventoryProductDetailState copyWith({
     bool? isLoading,
     String? error,
     ProductDetailModel? product,
     List<InventoryUnitModel>? unitOptions,
-    Set<int>? busyPurchaseUnitIds,
-    Set<int>? busySellingUnitIds,
   }) {
     return InventoryProductDetailState(
       isLoading: isLoading ?? this.isLoading,
       error: error,
       product: product ?? this.product,
       unitOptions: unitOptions ?? this.unitOptions,
-      busyPurchaseUnitIds: busyPurchaseUnitIds ?? this.busyPurchaseUnitIds,
-      busySellingUnitIds: busySellingUnitIds ?? this.busySellingUnitIds,
     );
   }
 }
@@ -78,7 +66,8 @@ class InventoryProductDetailState {
 /// just the one unit they touched, not the product's other derived fields
 /// (e.g. `sellingPrice`/`sellingUnitSymbol`, sourced from the default
 /// selling unit), so a full reload is the only way to keep those correct.
-class InventoryProductDetailController extends Notifier<InventoryProductDetailState> {
+class InventoryProductDetailController
+    extends Notifier<InventoryProductDetailState> {
   InventoryProductDetailController(this.productId);
 
   final int productId;
@@ -111,7 +100,9 @@ class InventoryProductDetailController extends Notifier<InventoryProductDetailSt
   Future<void> ensureUnitOptionsLoaded() async {
     if (state.unitOptions.isNotEmpty) return;
     try {
-      final units = await ref.read(inventoryUnitsRemoteDataSourceProvider).selection();
+      final units = await ref
+          .read(inventoryUnitsRemoteDataSourceProvider)
+          .selection();
       state = state.copyWith(unitOptions: units);
     } on ApiException {
       // Swallowed — the picker just shows an empty list if this never
@@ -144,22 +135,13 @@ class InventoryProductDetailController extends Notifier<InventoryProductDetailSt
     }
   }
 
-  Future<String> removePurchaseUnit(int purchaseUnitId) => _withBusy(
-        purchaseUnitId,
-        () => state.busyPurchaseUnitIds,
-        (ids) => state = state.copyWith(busyPurchaseUnitIds: ids),
-        () async {
-          final message = await _dataSource.removePurchaseUnit(productId, purchaseUnitId);
-          await refresh();
-          return message;
-        },
-      );
-
   /// The one purchase unit with its full VAT history — proxies straight to
   /// the datasource rather than caching it in this screen's own state,
   /// since it's the VAT-history dialog's own transient concern, not
   /// something the rest of the detail page needs to react to.
-  Future<ProductPurchaseUnitDetailModel> loadPurchaseUnitDetail(int purchaseUnitId) {
+  Future<ProductPurchaseUnitDetailModel> loadPurchaseUnitDetail(
+    int purchaseUnitId,
+  ) {
     return _dataSource.purchaseUnit(productId, purchaseUnitId);
   }
 
@@ -172,7 +154,11 @@ class InventoryProductDetailController extends Notifier<InventoryProductDetailSt
     OpenVatRateRequest request,
   ) async {
     try {
-      final detail = await _dataSource.openVatRate(productId, purchaseUnitId, request);
+      final detail = await _dataSource.openVatRate(
+        productId,
+        purchaseUnitId,
+        request,
+      );
       await refresh();
       return detail;
     } on ApiException catch (e) {
@@ -206,38 +192,6 @@ class InventoryProductDetailController extends Notifier<InventoryProductDetailSt
     }
   }
 
-  Future<String> removeSellingUnit(int sellingUnitId) => _withBusy(
-        sellingUnitId,
-        () => state.busySellingUnitIds,
-        (ids) => state = state.copyWith(busySellingUnitIds: ids),
-        () async {
-          final message = await _dataSource.removeSellingUnit(productId, sellingUnitId);
-          await refresh();
-          return message;
-        },
-      );
-
-  /// [getIds]/[setIds] read and write the current state fresh at both the
-  /// start and end of [action] (rather than snapshotting the set once) so
-  /// two concurrent busy operations on the same list don't clobber each
-  /// other's entry in the `finally` block.
-  Future<T> _withBusy<T>(
-    int id,
-    Set<int> Function() getIds,
-    void Function(Set<int> ids) setIds,
-    Future<T> Function() action,
-  ) async {
-    setIds({...getIds(), id});
-    try {
-      return await action();
-    } on ApiException catch (e) {
-      await _handleUnauthorized(e);
-      rethrow;
-    } finally {
-      setIds({...getIds()}..remove(id));
-    }
-  }
-
   /// A 401 means the session is dead — sign out everywhere rather than
   /// leaving this screen the only place that noticed. `routerProvider`'s
   /// redirect reacts to the resulting state change and sends the user back
@@ -255,5 +209,5 @@ class InventoryProductDetailController extends Notifier<InventoryProductDetailSt
 /// watchers.
 final inventoryProductDetailControllerProvider = NotifierProvider.autoDispose
     .family<InventoryProductDetailController, InventoryProductDetailState, int>(
-  InventoryProductDetailController.new,
-);
+      InventoryProductDetailController.new,
+    );

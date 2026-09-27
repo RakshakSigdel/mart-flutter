@@ -13,12 +13,10 @@ class InventoryProductsTable extends StatelessWidget {
   const InventoryProductsTable({
     super.key,
     required this.products,
-    required this.busyIds,
     required this.onAction,
   });
 
   final List<ProductModel> products;
-  final Set<int> busyIds;
   final void Function(ProductModel product, InventoryProductRowAction action)
   onAction;
 
@@ -76,7 +74,6 @@ class InventoryProductsTable extends StatelessWidget {
                     DataCell(ActiveStatusBadge(active: product.active)),
                     DataCell(
                       InventoryProductRowActionsMenu(
-                        isBusy: busyIds.contains(product.id),
                         onSelected: (action) => onAction(product, action),
                       ),
                     ),

@@ -98,12 +98,18 @@ class InventoryCategoryDetailModel {
       name: json['name'] as String? ?? '',
       description: json['description'] as String?,
       image: json['image'] as String?,
-      purchaseUnits: (json['purchaseUnits'] as List<dynamic>?)
-              ?.map((e) => InventoryUnitModel.fromJson(e as Map<String, dynamic>))
+      purchaseUnits:
+          (json['purchaseUnits'] as List<dynamic>?)
+              ?.map(
+                (e) => InventoryUnitModel.fromJson(e as Map<String, dynamic>),
+              )
               .toList() ??
           const [],
-      sellingUnits: (json['sellingUnits'] as List<dynamic>?)
-              ?.map((e) => InventoryUnitModel.fromJson(e as Map<String, dynamic>))
+      sellingUnits:
+          (json['sellingUnits'] as List<dynamic>?)
+              ?.map(
+                (e) => InventoryUnitModel.fromJson(e as Map<String, dynamic>),
+              )
               .toList() ??
           const [],
       productCount: json['productCount'] as int? ?? 0,
@@ -113,18 +119,14 @@ class InventoryCategoryDetailModel {
   static DateTime? _parseDate(Object? value) =>
       value is String ? DateTime.tryParse(value) : null;
 
-  /// The backend only allows removing an *empty* category — see
-  /// `DELETE /inventory/categories/{id}`'s own description.
-  bool get isEmpty => productCount == 0;
-
   InventoryCategoryModel get summary => InventoryCategoryModel(
-        id: id,
-        createdAt: createdAt,
-        updatedAt: updatedAt,
-        name: name,
-        description: description,
-        image: image,
-      );
+    id: id,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+    name: name,
+    description: description,
+    image: image,
+  );
 }
 
 /// Body of both `POST /inventory/categories` and
@@ -142,10 +144,10 @@ class UpsertInventoryCategoryRequest {
   final String? image;
 
   Map<String, dynamic> toJson() => {
-        'name': name,
-        if (description != null) 'description': description,
-        if (image != null) 'image': image,
-      };
+    'name': name,
+    if (description != null) 'description': description,
+    if (image != null) 'image': image,
+  };
 }
 
 /// Body of `POST /inventory/categories/{id}/units` — grants a unit
@@ -156,8 +158,5 @@ class AssignCategoryUnitRequest {
   final int unitId;
   final CategoryUnitUsage usage;
 
-  Map<String, dynamic> toJson() => {
-        'unitId': unitId,
-        'usage': usage.apiValue,
-      };
+  Map<String, dynamic> toJson() => {'unitId': unitId, 'usage': usage.apiValue};
 }

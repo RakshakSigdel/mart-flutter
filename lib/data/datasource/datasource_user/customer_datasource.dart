@@ -130,17 +130,6 @@ class CustomerRemoteDataSource {
     }
   }
 
-  Future<String> remove(int id) async {
-    try {
-      final response = await _dio.delete<Map<String, dynamic>>(
-        '/customers/$id',
-      );
-      return await _unwrap(response.data, (raw) => raw as String);
-    } on DioException catch (e) {
-      throw ApiException.fromDioException(e);
-    }
-  }
-
   T _unwrap<T>(Map<String, dynamic>? json, T Function(dynamic raw) fromData) {
     if (json == null) {
       throw const ApiException(

@@ -92,20 +92,6 @@ class AdminRemoteDataSource {
     }
   }
 
-  /// Retires the mart — its data and schema are left in place, per the
-  /// endpoint's own description ("Retire a mart... schema and data are left
-  /// in place"). Not a hard delete.
-  Future<String> retire(String id) async {
-    try {
-      final response = await _dio.delete<Map<String, dynamic>>(
-        '/superadmin/admins/$id',
-      );
-      return _unwrap(response.data, (raw) => raw as String);
-    } on DioException catch (e) {
-      throw ApiException.fromDioException(e);
-    }
-  }
-
   Future<String> resetPassword(String id, String newPassword) async {
     try {
       final response = await _dio.post<Map<String, dynamic>>(

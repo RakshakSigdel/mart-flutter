@@ -49,10 +49,13 @@ class InventoryCategoriesRemoteDataSource {
 
   Future<InventoryCategoryDetailModel> getById(int id) async {
     try {
-      final response = await _dio.get<Map<String, dynamic>>('/inventory/categories/$id');
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/inventory/categories/$id',
+      );
       return _unwrap(
         response.data,
-        (raw) => InventoryCategoryDetailModel.fromJson(raw as Map<String, dynamic>),
+        (raw) =>
+            InventoryCategoryDetailModel.fromJson(raw as Map<String, dynamic>),
       );
     } on DioException catch (e) {
       throw ApiException.fromDioException(e);
@@ -69,7 +72,9 @@ class InventoryCategoriesRemoteDataSource {
       return _unwrap(
         response.data,
         (raw) => (raw as List<dynamic>)
-            .map((e) => InventoryCategoryModel.fromJson(e as Map<String, dynamic>))
+            .map(
+              (e) => InventoryCategoryModel.fromJson(e as Map<String, dynamic>),
+            )
             .toList(),
       );
     } on DioException catch (e) {
@@ -80,7 +85,10 @@ class InventoryCategoriesRemoteDataSource {
   /// The units this category currently permits for one side of the trade.
   /// [getById] already returns both sides at once — this is for a caller
   /// that only needs one.
-  Future<List<InventoryUnitModel>> unitsForUsage(int id, CategoryUnitUsage usage) async {
+  Future<List<InventoryUnitModel>> unitsForUsage(
+    int id,
+    CategoryUnitUsage usage,
+  ) async {
     try {
       final response = await _dio.get<Map<String, dynamic>>(
         '/inventory/categories/$id/units',
@@ -97,7 +105,9 @@ class InventoryCategoriesRemoteDataSource {
     }
   }
 
-  Future<InventoryCategoryModel> create(UpsertInventoryCategoryRequest request) async {
+  Future<InventoryCategoryModel> create(
+    UpsertInventoryCategoryRequest request,
+  ) async {
     try {
       final response = await _dio.post<Map<String, dynamic>>(
         '/inventory/categories',
@@ -130,17 +140,6 @@ class InventoryCategoriesRemoteDataSource {
     }
   }
 
-  /// Only succeeds for a category with no products in it — per the
-  /// endpoint's own description ("Remove an *empty* category").
-  Future<String> remove(int id) async {
-    try {
-      final response = await _dio.delete<Map<String, dynamic>>('/inventory/categories/$id');
-      return _unwrap(response.data, (raw) => raw as String);
-    } on DioException catch (e) {
-      throw ApiException.fromDioException(e);
-    }
-  }
-
   /// Permits [unitId] for [usage] on this category — returns the category's
   /// full detail (updated unit lists) rather than just the one permission,
   /// so the caller can replace its whole detail state from the response.
@@ -155,24 +154,9 @@ class InventoryCategoriesRemoteDataSource {
       );
       return _unwrap(
         response.data,
-        (raw) => InventoryCategoryDetailModel.fromJson(raw as Map<String, dynamic>),
+        (raw) =>
+            InventoryCategoryDetailModel.fromJson(raw as Map<String, dynamic>),
       );
-    } on DioException catch (e) {
-      throw ApiException.fromDioException(e);
-    }
-  }
-
-  /// Withdraws a previously granted unit permission. [unitId] is the same
-  /// id [InventoryUnitModel.id] carries in [InventoryCategoryDetailModel]'s
-  /// `purchaseUnits`/`sellingUnits` — the backend's path parameter is named
-  /// `categoryUnitId`, but the permission list is a plain array of units,
-  /// not a separate join-record shape, so it's the unit's own id.
-  Future<String> withdrawUnit(int id, int unitId) async {
-    try {
-      final response = await _dio.delete<Map<String, dynamic>>(
-        '/inventory/categories/$id/units/$unitId',
-      );
-      return _unwrap(response.data, (raw) => raw as String);
     } on DioException catch (e) {
       throw ApiException.fromDioException(e);
     }

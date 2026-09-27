@@ -11,7 +11,7 @@ import '../../../feature_shared/auth/controller/auth_controller.dart';
 
 /// Screen-level state for one category's detail page: the record itself
 /// (unit policy, product count), the unit dictionary offered to the
-/// "add a unit" picker, and which unit rows have a withdraw call in flight.
+/// "add a unit" picker.
 class InventoryCategoryDetailState {
   const InventoryCategoryDetailState({
     required this.isLoading,
@@ -21,7 +21,6 @@ class InventoryCategoryDetailState {
     required this.sellingUnits,
     required this.assignableUnits,
     required this.isAssigning,
-    required this.busyUnitIds,
   });
 
   factory InventoryCategoryDetailState.initial() =>
@@ -33,7 +32,6 @@ class InventoryCategoryDetailState {
         sellingUnits: [],
         assignableUnits: [],
         isAssigning: false,
-        busyUnitIds: {},
       );
 
   /// True while (re)loading the category itself — a full-page load, not the
@@ -55,9 +53,6 @@ class InventoryCategoryDetailState {
   /// own submit control.
   final bool isAssigning;
 
-  /// Unit ids with a withdraw call in flight.
-  final Set<int> busyUnitIds;
-
   InventoryCategoryDetailState copyWith({
     bool? isLoading,
     String? error,
@@ -66,7 +61,6 @@ class InventoryCategoryDetailState {
     List<InventoryUnitModel>? sellingUnits,
     List<InventoryUnitModel>? assignableUnits,
     bool? isAssigning,
-    Set<int>? busyUnitIds,
   }) {
     return InventoryCategoryDetailState(
       isLoading: isLoading ?? this.isLoading,
@@ -76,13 +70,12 @@ class InventoryCategoryDetailState {
       sellingUnits: sellingUnits ?? this.sellingUnits,
       assignableUnits: assignableUnits ?? this.assignableUnits,
       isAssigning: isAssigning ?? this.isAssigning,
-      busyUnitIds: busyUnitIds ?? this.busyUnitIds,
     );
   }
 }
 
 /// Owns one category's detail page: (re)loading the record, the unit
-/// picker's dictionary, and granting/withdrawing unit permissions.
+/// picker's dictionary, and granting unit permissions.
 ///
 /// One instance per category id — `categoryId` is fixed for the notifier's
 /// lifetime (see the `.family` provider below), so unlike the list
@@ -160,25 +153,6 @@ class InventoryCategoryDetailController
       rethrow;
     } finally {
       state = state.copyWith(isAssigning: false);
-    }
-  }
-
-  Future<String> withdrawUnit(int unitId) async {
-    state = state.copyWith(busyUnitIds: {...state.busyUnitIds, unitId});
-    try {
-      final message = await _categoriesDataSource.withdrawUnit(
-        categoryId,
-        unitId,
-      );
-      await refresh();
-      return message;
-    } on ApiException catch (e) {
-      await _handleUnauthorized(e);
-      rethrow;
-    } finally {
-      state = state.copyWith(
-        busyUnitIds: {...state.busyUnitIds}..remove(unitId),
-      );
     }
   }
 

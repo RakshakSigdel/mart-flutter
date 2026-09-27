@@ -12,12 +12,10 @@ class InventoryCategoriesTable extends StatelessWidget {
   const InventoryCategoriesTable({
     super.key,
     required this.categories,
-    required this.busyIds,
     required this.onAction,
   });
 
   final List<InventoryCategoryModel> categories;
-  final Set<int> busyIds;
   final void Function(
     InventoryCategoryModel category,
     InventoryCategoryRowAction action,
@@ -50,12 +48,10 @@ class InventoryCategoriesTable extends StatelessWidget {
             rows: [
               for (final category in categories)
                 DataRow(
-                  onSelectChanged: busyIds.contains(category.id)
-                      ? null
-                      : (_) => onAction(
-                          category,
-                          InventoryCategoryRowAction.viewDetails,
-                        ),
+                  onSelectChanged: (_) => onAction(
+                    category,
+                    InventoryCategoryRowAction.viewDetails,
+                  ),
                   cells: [
                     DataCell(
                       Row(
@@ -92,7 +88,6 @@ class InventoryCategoriesTable extends StatelessWidget {
                     ),
                     DataCell(
                       InventoryCategoryRowActionsMenu(
-                        isBusy: busyIds.contains(category.id),
                         onSelected: (action) => onAction(category, action),
                       ),
                     ),

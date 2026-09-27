@@ -19,7 +19,6 @@ class CustomersState {
     required this.totalPages,
     required this.totalElements,
     required this.isLast,
-    required this.busyIds,
   });
 
   factory CustomersState.initial() => const CustomersState(
@@ -32,7 +31,6 @@ class CustomersState {
     totalPages: 0,
     totalElements: 0,
     isLast: true,
-    busyIds: {},
   );
 
   final List<CustomerModel> customers;
@@ -44,7 +42,6 @@ class CustomersState {
   final int totalPages;
   final int totalElements;
   final bool isLast;
-  final Set<int> busyIds;
 
   bool get isEmpty => !isLoading && error == null && customers.isEmpty;
   bool get hasNextPage => !isLast;
@@ -60,7 +57,6 @@ class CustomersState {
     int? totalPages,
     int? totalElements,
     bool? isLast,
-    Set<int>? busyIds,
   }) {
     return CustomersState(
       customers: customers ?? this.customers,
@@ -72,7 +68,6 @@ class CustomersState {
       totalPages: totalPages ?? this.totalPages,
       totalElements: totalElements ?? this.totalElements,
       isLast: isLast ?? this.isLast,
-      busyIds: busyIds ?? this.busyIds,
     );
   }
 }
@@ -147,24 +142,6 @@ class CustomersController extends Notifier<CustomersState> {
     } on ApiException catch (e) {
       await _handleUnauthorized(e);
       rethrow;
-    }
-  }
-
-  Future<String> removeCustomer(int id) => _withBusy(id, () async {
-    final message = await _dataSource.remove(id);
-    await refresh();
-    return message;
-  });
-
-  Future<T> _withBusy<T>(int id, Future<T> Function() action) async {
-    state = state.copyWith(busyIds: {...state.busyIds, id});
-    try {
-      return await action();
-    } on ApiException catch (e) {
-      await _handleUnauthorized(e);
-      rethrow;
-    } finally {
-      state = state.copyWith(busyIds: {...state.busyIds}..remove(id));
     }
   }
 

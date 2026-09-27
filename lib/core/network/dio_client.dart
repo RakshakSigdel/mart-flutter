@@ -21,14 +21,15 @@ class ApiConfig {
 
   static final String baseUrl = () {
     if (kIsWeb) return 'https://sitoulatechsolution.com.np/retail-api/';
-    if (Platform.isAndroid) return 'https://sitoulatechsolution.com.np/retail-api/';
+    if (Platform.isAndroid)
+      return 'https://sitoulatechsolution.com.np/retail-api/';
     return 'https://sitoulatechsolution.com.np/retail-api/';
   }();
 
   // static final String baseUrl = () {
   //   if (kIsWeb) return 'http://localhost:1200/';
   //   if (Platform.isAndroid) return 'http://localhost:1200/';
-  //   return 'http://localhost:1200/retail-api/';
+  //   return 'http://localhost:1200/';
   // }();
 }
 
@@ -87,9 +88,9 @@ class DioClient {
         request: true,
         requestHeader: true,
         requestBody: true,
-       responseBody: true,
-       responseHeader: true,
-       error: true,
+        responseBody: true,
+        responseHeader: true,
+        error: true,
       ),
     );
 

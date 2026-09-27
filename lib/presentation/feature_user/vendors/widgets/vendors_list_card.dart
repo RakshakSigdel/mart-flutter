@@ -9,12 +9,10 @@ class VendorListCard extends StatelessWidget {
   const VendorListCard({
     super.key,
     required this.vendor,
-    required this.isBusy,
     required this.onAction,
   });
 
   final VendorModel vendor;
-  final bool isBusy;
   final ValueChanged<VendorRowAction> onAction;
 
   @override
@@ -37,7 +35,7 @@ class VendorListCard extends StatelessWidget {
                   ],
                 ),
               ),
-              VendorRowActionsMenu(isBusy: isBusy, onSelected: onAction),
+              VendorRowActionsMenu(onSelected: onAction),
             ],
           ),
           if (vendor.address != null && vendor.address!.isNotEmpty) ...[

@@ -2,28 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/core.dart';
 
-enum CustomerRowAction { viewDetails, edit, remove }
+enum CustomerRowAction { viewDetails, edit }
 
 class CustomerRowActionsMenu extends StatelessWidget {
-  const CustomerRowActionsMenu({
-    super.key,
-    required this.onSelected,
-    this.isBusy = false,
-  });
+  const CustomerRowActionsMenu({super.key, required this.onSelected});
 
   final ValueChanged<CustomerRowAction> onSelected;
-  final bool isBusy;
 
   @override
   Widget build(BuildContext context) {
-    if (isBusy) {
-      return const SizedBox(
-        width: 20,
-        height: 20,
-        child: CircularProgressIndicator(strokeWidth: 2),
-      );
-    }
-
     return PopupMenuButton<CustomerRowAction>(
       onSelected: onSelected,
       icon: const Icon(Icons.more_vert_rounded),
@@ -40,33 +27,20 @@ class CustomerRowActionsMenu extends StatelessWidget {
           value: CustomerRowAction.edit,
           child: _MenuRow(icon: Icons.edit_outlined, label: 'Edit customer'),
         ),
-        PopupMenuItem(
-          value: CustomerRowAction.remove,
-          child: _MenuRow(
-            icon: Icons.delete_outline_rounded,
-            label: 'Remove customer',
-            destructive: true,
-          ),
-        ),
       ],
     );
   }
 }
 
 class _MenuRow extends StatelessWidget {
-  const _MenuRow({
-    required this.icon,
-    required this.label,
-    this.destructive = false,
-  });
+  const _MenuRow({required this.icon, required this.label});
 
   final IconData icon;
   final String label;
-  final bool destructive;
 
   @override
   Widget build(BuildContext context) {
-    final color = destructive ? AppColors.error : AppColors.textPrimary;
+    const color = AppColors.textPrimary;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

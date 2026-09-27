@@ -12,12 +12,10 @@ class InventoryUnitsTable extends StatelessWidget {
   const InventoryUnitsTable({
     super.key,
     required this.units,
-    required this.busyIds,
     required this.onAction,
   });
 
   final List<InventoryUnitModel> units;
-  final Set<int> busyIds;
   final void Function(InventoryUnitModel unit, InventoryUnitRowAction action)
   onAction;
 
@@ -48,7 +46,7 @@ class InventoryUnitsTable extends StatelessWidget {
             rows: [
               for (final unit in units)
                 DataRow(
-                  onSelectChanged: unit.isEditable && !busyIds.contains(unit.id)
+                  onSelectChanged: unit.isEditable
                       ? (_) => onAction(unit, InventoryUnitRowAction.edit)
                       : null,
                   cells: [
@@ -86,7 +84,6 @@ class InventoryUnitsTable extends StatelessWidget {
                     DataCell(
                       InventoryUnitRowActionsMenu(
                         isEditable: unit.isEditable,
-                        isBusy: busyIds.contains(unit.id),
                         onSelected: (action) => onAction(unit, action),
                       ),
                     ),

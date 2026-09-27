@@ -9,7 +9,6 @@ import '../../../../data/models/models_user/inventory_units_model.dart'
     show formatUnitValue;
 import '../../../shared/widgets/section_ui.dart';
 import '../controllers/inventory_products_controller.dart';
-import '../widgets/inventory_products_confirm_dialog.dart';
 import '../widgets/barcode_scanner_screen.dart';
 import '../widgets/inventory_products_list_card.dart';
 import '../widgets/inventory_products_pagination_bar.dart';
@@ -20,7 +19,7 @@ import '../widgets/product_import_dialog.dart';
 
 /// Products landing screen: the signed-in mart's product catalog, with
 /// search, filtering, pagination, and the full lifecycle of actions the
-/// `/inventory/products` endpoints expose (add, edit, retire — trading
+/// `/inventory/products` endpoints expose (add, edit — trading
 /// configuration lives on the detail screen).
 ///
 /// Rendered as a branch of [AdminShellScreen] — no [Scaffold]/`AppBar` of
@@ -126,35 +125,8 @@ class _InventoryProductsScreenState
           AppSnackBar.success(context, 'Product updated.');
         }
         break;
-      case InventoryProductRowAction.retire:
-        final confirmed = await showInventoryProductConfirmDialog(
-          context,
-          title: 'Retire product',
-          message:
-              '${product.name} will be retired and hidden from active listings.',
-          confirmLabel: 'Retire',
-          destructive: true,
-        );
-        if (confirmed != true) return;
-        try {
-          final message = await _controller.retireProduct(product.id);
-          if (mounted) {
-            AppSnackBar.success(
-              context,
-              _clearMessage(message, '${product.name} has been retired.'),
-            );
-          }
-        } on ApiException catch (e) {
-          if (mounted) AppSnackBar.error(context, e.message);
-        }
-        break;
     }
   }
-
-  /// The backend's own confirmation text, shown as-is — falls back to a
-  /// plain-language default only if it ever sends an empty string.
-  static String _clearMessage(String backendMessage, String fallback) =>
-      backendMessage.trim().isEmpty ? fallback : backendMessage;
 
   /// What the panel header says it is showing, given the active filters.
   String _subtitleFor(InventoryProductsState state) {
@@ -285,7 +257,6 @@ class _InventoryProductsScreenState
       return SingleChildScrollView(
         child: InventoryProductsTable(
           products: state.products,
-          busyIds: state.busyIds,
           onAction: _handleRowAction,
         ),
       );
@@ -301,7 +272,6 @@ class _InventoryProductsScreenState
           index: index,
           child: InventoryProductListCard(
             product: product,
-            isBusy: state.busyIds.contains(product.id),
             onAction: (action) => _handleRowAction(product, action),
           ),
         );

@@ -8,7 +8,7 @@ library;
 
 import 'package:flutter/material.dart';
 
-import '../../../../core/core.dart';
+import '../../../core/core.dart';
 
 /// The floating card every POS panel sits in.
 ///

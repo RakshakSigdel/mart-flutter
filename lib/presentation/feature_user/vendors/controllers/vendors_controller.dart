@@ -7,13 +7,11 @@ import '../../../../providers/providers_user/vendor_provider.dart';
 import '../../../feature_shared/auth/controller/auth_controller.dart';
 
 /// Sentinel so [VendorsState.copyWith] can tell "leave the error alone"
-/// apart from "clear it" — a call that doesn't touch the error (e.g.
-/// setting `busyIds`) must not silently wipe a real one.
+/// apart from "clear it" — updating other state must preserve an error.
 const _unset = Object();
 
 /// Screen-level state for the vendors list: the current page of vendors,
-/// the active search, pagination, and which rows have a remove call in
-/// flight.
+/// the active search, and pagination.
 class VendorsState {
   const VendorsState({
     required this.vendors,
@@ -25,7 +23,6 @@ class VendorsState {
     required this.totalPages,
     required this.totalElements,
     required this.isLast,
-    required this.busyIds,
   });
 
   factory VendorsState.initial() => const VendorsState(
@@ -40,7 +37,6 @@ class VendorsState {
     totalPages: 0,
     totalElements: 0,
     isLast: true,
-    busyIds: {},
   );
 
   final List<VendorModel> vendors;
@@ -50,9 +46,7 @@ class VendorsState {
   /// stale data — a page navigation shouldn't flash content.
   final bool isLoading;
 
-  /// Set when the list failed to load. Row-level action failures (remove)
-  /// are surfaced by the screen via try/catch around the controller call
-  /// instead — this field is only ever about the list.
+  /// Set when the list failed to load.
   final String? error;
 
   final String search;
@@ -62,10 +56,6 @@ class VendorsState {
   final int totalPages;
   final int totalElements;
   final bool isLast;
-
-  /// Vendor ids with a remove call in flight, so the row can show its own
-  /// inline spinner instead of blocking the page.
-  final Set<int> busyIds;
 
   bool get isEmpty => !isLoading && error == null && vendors.isEmpty;
   bool get hasNextPage => !isLast;
@@ -81,7 +71,6 @@ class VendorsState {
     int? totalPages,
     int? totalElements,
     bool? isLast,
-    Set<int>? busyIds,
   }) {
     return VendorsState(
       vendors: vendors ?? this.vendors,
@@ -93,13 +82,12 @@ class VendorsState {
       totalPages: totalPages ?? this.totalPages,
       totalElements: totalElements ?? this.totalElements,
       isLast: isLast ?? this.isLast,
-      busyIds: busyIds ?? this.busyIds,
     );
   }
 }
 
 /// Owns the vendors screen's data: loading/paging/searching the vendor
-/// list and every mutation (create, edit, remove).
+/// list and every mutation (create, edit).
 ///
 /// Mutation methods rethrow [ApiException] rather than storing it in
 /// [VendorsState.error] — each is triggered from a specific row or form,
@@ -176,27 +164,6 @@ class VendorsController extends Notifier<VendorsState> {
     } on ApiException catch (e) {
       await _handleUnauthorized(e);
       rethrow;
-    }
-  }
-
-  /// Returns the backend's own confirmation text so the caller can show
-  /// exactly what happened — the vendor list is also refreshed so the
-  /// removed row disappears once this completes.
-  Future<String> removeVendor(int id) => _withBusy(id, () async {
-    final message = await _dataSource.remove(id);
-    await refresh();
-    return message;
-  });
-
-  Future<T> _withBusy<T>(int id, Future<T> Function() action) async {
-    state = state.copyWith(busyIds: {...state.busyIds, id});
-    try {
-      return await action();
-    } on ApiException catch (e) {
-      await _handleUnauthorized(e);
-      rethrow;
-    } finally {
-      state = state.copyWith(busyIds: {...state.busyIds}..remove(id));
     }
   }
 

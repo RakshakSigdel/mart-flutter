@@ -19,7 +19,7 @@ import '../widgets/admin_toolbar.dart';
 /// Superadmin landing screen: every mart in the installation, with search,
 /// filtering, pagination, and the full lifecycle of actions the
 /// `/superadmin/admins` endpoints expose (create, edit, reset password,
-/// re-provision, retire, and a global "run migrations").
+/// re-provision and a global "run migrations").
 class AdminManagementScreen extends ConsumerStatefulWidget {
   const AdminManagementScreen({super.key});
 
@@ -28,8 +28,7 @@ class AdminManagementScreen extends ConsumerStatefulWidget {
       _AdminManagementScreenState();
 }
 
-class _AdminManagementScreenState
-    extends ConsumerState<AdminManagementScreen> {
+class _AdminManagementScreenState extends ConsumerState<AdminManagementScreen> {
   final _searchController = TextEditingController();
   final _searchDebouncer = Debouncer();
 
@@ -112,7 +111,10 @@ class _AdminManagementScreenState
         if (message != null && mounted) {
           AppSnackBar.success(
             context,
-            _clearMessage(message, 'New password set for ${admin.companyName}.'),
+            _clearMessage(
+              message,
+              'New password set for ${admin.companyName}.',
+            ),
           );
         }
         break;
@@ -129,30 +131,6 @@ class _AdminManagementScreenState
         try {
           await _controller.provisionAdmin(admin.id);
           if (mounted) AppSnackBar.success(context, 'Provisioning started.');
-        } on ApiException catch (e) {
-          if (mounted) AppSnackBar.error(context, e.message);
-        }
-        break;
-      case AdminRowAction.retire:
-        final confirmed = await showAdminConfirmDialog(
-          context,
-          title: 'Retire mart',
-          message:
-              '${admin.companyName} and its staff accounts will be '
-              'retired. Its data and schema are left in place and this can '
-              'be undone by re-provisioning later.',
-          confirmLabel: 'Retire',
-          destructive: true,
-        );
-        if (confirmed != true) return;
-        try {
-          final message = await _controller.retireAdmin(admin.id);
-          if (mounted) {
-            AppSnackBar.success(
-              context,
-              _clearMessage(message, '${admin.companyName} has been retired.'),
-            );
-          }
         } on ApiException catch (e) {
           if (mounted) AppSnackBar.error(context, e.message);
         }
@@ -188,7 +166,9 @@ class _AdminManagementScreenState
       ),
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: AppBreakpoints.contentMaxWidth),
+          constraints: const BoxConstraints(
+            maxWidth: AppBreakpoints.contentMaxWidth,
+          ),
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.md),
             child: Column(
@@ -234,7 +214,10 @@ class _AdminManagementScreenState
     }
 
     if (state.error != null) {
-      return AppEmptyState.error(message: state.error, onAction: _controller.refresh);
+      return AppEmptyState.error(
+        message: state.error,
+        onAction: _controller.refresh,
+      );
     }
 
     if (state.isEmpty) {

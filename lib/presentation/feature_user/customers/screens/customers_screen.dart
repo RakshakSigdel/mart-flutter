@@ -3,12 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/core.dart';
-import '../../../../core/network/api_exception.dart';
 import '../../../../data/models/models_user/customer_model.dart';
 import '../../../shared/widgets/section_ui.dart';
 import '../controllers/customers_controller.dart';
 import '../widgets/customer_row_actions.dart';
-import '../widgets/customers_confirm_dialog.dart';
 import '../widgets/customers_list_card.dart';
 import '../widgets/customers_pagination_bar.dart';
 import '../widgets/customers_table.dart';
@@ -68,34 +66,8 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
           AppSnackBar.success(context, 'Customer updated.');
         }
         break;
-      case CustomerRowAction.remove:
-        final confirmed = await showCustomerConfirmDialog(
-          context,
-          title: 'Remove customer',
-          message:
-              '${customer.name} will be removed. This only works while nothing '
-              'is recorded against them.',
-          confirmLabel: 'Remove',
-          destructive: true,
-        );
-        if (confirmed != true) return;
-        try {
-          final message = await _controller.removeCustomer(customer.id);
-          if (mounted) {
-            AppSnackBar.success(
-              context,
-              _clearMessage(message, '${customer.name} has been removed.'),
-            );
-          }
-        } on ApiException catch (e) {
-          if (mounted) AppSnackBar.error(context, e.message);
-        }
-        break;
     }
   }
-
-  static String _clearMessage(String backendMessage, String fallback) =>
-      backendMessage.trim().isEmpty ? fallback : backendMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -205,7 +177,6 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
       return SingleChildScrollView(
         child: CustomersTable(
           customers: state.customers,
-          busyIds: state.busyIds,
           onAction: _handleRowAction,
         ),
       );
@@ -221,7 +192,6 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
           index: index,
           child: CustomerListCard(
             customer: customer,
-            isBusy: state.busyIds.contains(customer.id),
             onAction: (action) => _handleRowAction(customer, action),
           ),
         );

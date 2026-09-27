@@ -3,12 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/core.dart';
-import '../../../../core/network/api_exception.dart';
 import '../../../../data/models/models_user/vendor_model.dart';
 import '../controllers/vendors_controller.dart';
 import '../widgets/vendor_row_actions.dart';
 import '../widgets/all_vendor_history_dialog.dart';
-import '../widgets/vendors_confirm_dialog.dart';
 import '../widgets/vendors_list_card.dart';
 import '../widgets/vendors_pagination_bar.dart';
 import '../widgets/vendors_table.dart';
@@ -16,7 +14,7 @@ import '../widgets/vendors_toolbar.dart';
 
 /// Vendors landing screen: the signed-in mart's supplier directory, with
 /// search, pagination, and the full lifecycle of actions the `/vendors`
-/// endpoints expose (add, edit, remove — balance/ledger/history live on
+/// endpoints expose (add, edit — balance/ledger/history live on
 /// the detail screen).
 ///
 /// Rendered as a branch of [AdminShellScreen] — no [Scaffold]/`AppBar` of
@@ -78,36 +76,8 @@ class _VendorsScreenState extends ConsumerState<VendorsScreen> {
           AppSnackBar.success(context, 'Vendor updated.');
         }
         break;
-      case VendorRowAction.remove:
-        final confirmed = await showVendorConfirmDialog(
-          context,
-          title: 'Remove vendor',
-          message:
-              '${vendor.name} will be removed. This only works while nothing '
-              'is recorded against them.',
-          confirmLabel: 'Remove',
-          destructive: true,
-        );
-        if (confirmed != true) return;
-        try {
-          final message = await _controller.removeVendor(vendor.id);
-          if (mounted) {
-            AppSnackBar.success(
-              context,
-              _clearMessage(message, '${vendor.name} has been removed.'),
-            );
-          }
-        } on ApiException catch (e) {
-          if (mounted) AppSnackBar.error(context, e.message);
-        }
-        break;
     }
   }
-
-  /// The backend's own confirmation text, shown as-is — falls back to a
-  /// plain-language default only if it ever sends an empty string.
-  static String _clearMessage(String backendMessage, String fallback) =>
-      backendMessage.trim().isEmpty ? fallback : backendMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -181,11 +151,7 @@ class _VendorsScreenState extends ConsumerState<VendorsScreen> {
 
     if (isWide) {
       return SingleChildScrollView(
-        child: VendorsTable(
-          vendors: state.vendors,
-          busyIds: state.busyIds,
-          onAction: _handleRowAction,
-        ),
+        child: VendorsTable(vendors: state.vendors, onAction: _handleRowAction),
       );
     }
 
@@ -196,7 +162,6 @@ class _VendorsScreenState extends ConsumerState<VendorsScreen> {
         final vendor = state.vendors[index];
         return VendorListCard(
           vendor: vendor,
-          isBusy: state.busyIds.contains(vendor.id),
           onAction: (action) => _handleRowAction(vendor, action),
         );
       },

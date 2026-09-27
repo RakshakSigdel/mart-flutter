@@ -10,12 +10,10 @@ class CustomerListCard extends StatelessWidget {
   const CustomerListCard({
     super.key,
     required this.customer,
-    required this.isBusy,
     required this.onAction,
   });
 
   final CustomerModel customer;
-  final bool isBusy;
   final ValueChanged<CustomerRowAction> onAction;
 
   @override
@@ -52,7 +50,7 @@ class CustomerListCard extends StatelessWidget {
                   ],
                 ),
               ),
-              CustomerRowActionsMenu(isBusy: isBusy, onSelected: onAction),
+              CustomerRowActionsMenu(onSelected: onAction),
             ],
           ),
           const SizedBox(height: AppSpacing.smMd),

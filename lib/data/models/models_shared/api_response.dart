@@ -25,7 +25,7 @@ class ApiFieldError {
 /// }
 /// ```
 /// `data` isn't always an object — some endpoints return a plain string
-/// (`"data": "Mart retired."`) or a list (`"data": ["migration_x"]`), so
+/// (`"data": "Password reset."`) or a list (`"data": ["migration_x"]`), so
 /// [fromJson] takes a raw-value converter rather than assuming a `Map`.
 ///
 /// `success: false` can arrive with an HTTP 200 (e.g. wrong password), so

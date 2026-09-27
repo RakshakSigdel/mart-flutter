@@ -18,7 +18,7 @@ enum AdminProvisioningStatus {
 }
 
 /// One mart (tenant) admin account, as returned by every `/superadmin/admins`
-/// endpoint except the plain-string ones (retire, reset-password).
+/// endpoint except the plain-string password-reset response.
 class AdminModel {
   const AdminModel({
     required this.id,
@@ -125,24 +125,24 @@ class CreateAdminRequest {
   final DateTime? subscriptionExpiresAt;
 
   Map<String, dynamic> toJson() => {
-        'username': username,
-        'email': email,
-        'password': password,
-        'fullName': fullName,
-        if (mobileNumber != null) 'mobileNumber': mobileNumber,
-        'companyName': companyName,
-        if (companyAddress != null) 'companyAddress': companyAddress,
-        if (companyPhone != null) 'companyPhone': companyPhone,
-        if (registrationNumber != null) 'registrationNumber': registrationNumber,
-        'slug': slug,
-        // The backend deserializes this into a Java `Instant`, which needs
-        // an explicit UTC/offset timestamp — `.toIso8601String()` on a
-        // local (non-UTC) DateTime omits the zone entirely (a Dart
-        // limitation: it only ever appends "Z", and only when the value is
-        // already UTC), so `.toUtc()` first is required, not just tidiness.
-        if (subscriptionExpiresAt != null)
-          'subscriptionExpiresAt': subscriptionExpiresAt!.toUtc().toIso8601String(),
-      };
+    'username': username,
+    'email': email,
+    'password': password,
+    'fullName': fullName,
+    if (mobileNumber != null) 'mobileNumber': mobileNumber,
+    'companyName': companyName,
+    if (companyAddress != null) 'companyAddress': companyAddress,
+    if (companyPhone != null) 'companyPhone': companyPhone,
+    if (registrationNumber != null) 'registrationNumber': registrationNumber,
+    'slug': slug,
+    // The backend deserializes this into a Java `Instant`, which needs
+    // an explicit UTC/offset timestamp — `.toIso8601String()` on a
+    // local (non-UTC) DateTime omits the zone entirely (a Dart
+    // limitation: it only ever appends "Z", and only when the value is
+    // already UTC), so `.toUtc()` first is required, not just tidiness.
+    if (subscriptionExpiresAt != null)
+      'subscriptionExpiresAt': subscriptionExpiresAt!.toUtc().toIso8601String(),
+  };
 }
 
 /// Body of `PUT /superadmin/admins/{id}` — no password or slug; those have
@@ -171,15 +171,15 @@ class UpdateAdminRequest {
   final DateTime? subscriptionExpiresAt;
 
   Map<String, dynamic> toJson() => {
-        'username': username,
-        'email': email,
-        'fullName': fullName,
-        if (mobileNumber != null) 'mobileNumber': mobileNumber,
-        'companyName': companyName,
-        if (companyAddress != null) 'companyAddress': companyAddress,
-        if (companyPhone != null) 'companyPhone': companyPhone,
-        if (registrationNumber != null) 'registrationNumber': registrationNumber,
-        if (subscriptionExpiresAt != null)
-          'subscriptionExpiresAt': subscriptionExpiresAt!.toUtc().toIso8601String(),
-      };
+    'username': username,
+    'email': email,
+    'fullName': fullName,
+    if (mobileNumber != null) 'mobileNumber': mobileNumber,
+    'companyName': companyName,
+    if (companyAddress != null) 'companyAddress': companyAddress,
+    if (companyPhone != null) 'companyPhone': companyPhone,
+    if (registrationNumber != null) 'registrationNumber': registrationNumber,
+    if (subscriptionExpiresAt != null)
+      'subscriptionExpiresAt': subscriptionExpiresAt!.toUtc().toIso8601String(),
+  };
 }

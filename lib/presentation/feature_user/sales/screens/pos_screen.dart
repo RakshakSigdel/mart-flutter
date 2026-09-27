@@ -24,10 +24,9 @@ import '../widgets/pos_product_selection.dart';
 /// barcode input is detected, the product is fetched and added to the cart
 /// regardless of which step is currently active.
 ///
-/// The same listener also drives keyboard-only cart editing while on the
-/// product-selection step (and no text field has focus): Up/Down move the
-/// highlighted cart row, +/- adjust its quantity, and Enter (with nothing
-/// scanned) jumps to Payment.
+/// Product selection owns cart keyboard handling before Flutter's default
+/// focus traversal: Up/Down selects rows, Left/Right changes quantity, and
+/// Tab switches between the cart and browsing controls.
 class PosScreen extends ConsumerStatefulWidget {
   const PosScreen({super.key});
 
@@ -82,8 +81,8 @@ class PosScreenState extends ConsumerState<PosScreen> {
 
     final logical = event.logicalKey;
 
-    // Enter / newline = end of barcode sequence, or — with nothing scanned —
-    // "proceed to payment" while browsing products.
+    // Enter / newline terminates barcode input. The focused step handles
+    // ordinary Enter presses itself.
     if (logical == LogicalKeyboardKey.enter ||
         logical == LogicalKeyboardKey.numpadEnter) {
       final code = _barcodeBuffer.toString().trim();
@@ -94,38 +93,7 @@ class PosScreenState extends ConsumerState<PosScreen> {
         _onBarcodeScanned(code);
         return true; // consumed
       }
-      if (_step == 0 && !_isEditingText()) {
-        _goToPayment();
-        return true;
-      }
       return false;
-    }
-
-    // Up/Down walk the highlighted cart row while browsing products; +/-
-    // adjust that row's quantity, mirroring the on-row buttons.
-    if (_step == 0 && !_isEditingText()) {
-      if (logical == LogicalKeyboardKey.arrowUp) {
-        _moveCartSelection(-1);
-        return true;
-      }
-      if (logical == LogicalKeyboardKey.arrowDown) {
-        _moveCartSelection(1);
-        return true;
-      }
-      // A scanner may include + or - inside its barcode. Once a scan has
-      // started, keep those characters instead of treating them as cart
-      // quantity shortcuts.
-      if (_barcodeBuffer.isEmpty &&
-          (logical == LogicalKeyboardKey.numpadAdd || event.character == '+')) {
-        _adjustSelectedCartQuantity(1);
-        return true;
-      }
-      if (_barcodeBuffer.isEmpty &&
-          (logical == LogicalKeyboardKey.numpadSubtract ||
-              event.character == '-')) {
-        _adjustSelectedCartQuantity(-1);
-        return true;
-      }
     }
 
     // Accumulate printable characters
@@ -149,33 +117,6 @@ class PosScreenState extends ConsumerState<PosScreen> {
     }
 
     return false;
-  }
-
-  /// Whether a text field currently has focus — arrow/enter/+/- shortcuts
-  /// stand down so normal typing (e.g. the search box) isn't hijacked.
-  bool _isEditingText() {
-    final focusContext = FocusManager.instance.primaryFocus?.context;
-    if (focusContext == null) return false;
-    return focusContext.findAncestorWidgetOfExactType<EditableText>() != null;
-  }
-
-  void _moveCartSelection(int delta) {
-    if (_cart.isEmpty) return;
-    setState(() {
-      final current = _selectedCartIndex;
-      _selectedCartIndex = current == null
-          ? (delta > 0 ? 0 : _cart.length - 1)
-          : (current + delta).clamp(0, _cart.length - 1);
-    });
-  }
-
-  void _adjustSelectedCartQuantity(double delta) {
-    final index = _selectedCartIndex;
-    if (index == null || index < 0 || index >= _cart.length) return;
-    final item = _cart[index];
-    final newQty = item.quantity + delta;
-    if (newQty < 0.01) return;
-    setState(() => _cart[index] = item.copyWith(quantity: newQty));
   }
 
   Future<void> _onBarcodeScanned(String barcode) async {
@@ -230,6 +171,10 @@ class PosScreenState extends ConsumerState<PosScreen> {
   }
 
   void _updateCartItem(int index, PosCartItem updated) {
+    if (updated.quantity <= 0) {
+      _removeCartItem(index);
+      return;
+    }
     setState(() {
       _cart[index] = updated;
       _selectedCartIndex = index;
@@ -290,6 +235,8 @@ class PosScreenState extends ConsumerState<PosScreen> {
           index: _step,
           children: [
             PosProductSelection(
+              active: _step == 0,
+              hasPendingBarcode: () => _barcodeBuffer.isNotEmpty,
               cart: _cart,
               selectedCartIndex: _selectedCartIndex,
               onCartRowSelected: _selectCartRow,
@@ -304,7 +251,11 @@ class PosScreenState extends ConsumerState<PosScreen> {
               onBillSaved: _onBillSaved,
               active: _step == 1,
             ),
-            PosPrintStep(sale: _createdSale, onNewBill: _clearCart),
+            PosPrintStep(
+              sale: _createdSale,
+              onNewBill: _clearCart,
+              active: _step == 2,
+            ),
           ],
         ),
         if (_scanningBarcode)

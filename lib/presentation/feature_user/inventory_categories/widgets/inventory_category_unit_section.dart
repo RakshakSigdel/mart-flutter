@@ -10,16 +10,12 @@ class InventoryCategoryUnitSection extends StatelessWidget {
     super.key,
     required this.title,
     required this.units,
-    required this.busyUnitIds,
     required this.onAdd,
-    required this.onWithdraw,
   });
 
   final String title;
   final List<InventoryUnitModel> units;
-  final Set<int> busyUnitIds;
   final VoidCallback onAdd;
-  final ValueChanged<InventoryUnitModel> onWithdraw;
 
   @override
   Widget build(BuildContext context) {
@@ -43,20 +39,15 @@ class InventoryCategoryUnitSection extends StatelessWidget {
           if (units.isEmpty)
             Text(
               'No units permitted yet.',
-              style: AppTypography.bodySmall.copyWith(color: AppColors.textMuted),
+              style: AppTypography.bodySmall.copyWith(
+                color: AppColors.textMuted,
+              ),
             )
           else
             Wrap(
               spacing: AppSpacing.sm,
               runSpacing: AppSpacing.sm,
-              children: [
-                for (final unit in units)
-                  _UnitChip(
-                    unit: unit,
-                    isBusy: busyUnitIds.contains(unit.id),
-                    onWithdraw: () => onWithdraw(unit),
-                  ),
-              ],
+              children: [for (final unit in units) _UnitChip(unit: unit)],
             ),
         ],
       ),
@@ -65,11 +56,9 @@ class InventoryCategoryUnitSection extends StatelessWidget {
 }
 
 class _UnitChip extends StatelessWidget {
-  const _UnitChip({required this.unit, required this.isBusy, required this.onWithdraw});
+  const _UnitChip({required this.unit});
 
   final InventoryUnitModel unit;
-  final bool isBusy;
-  final VoidCallback onWithdraw;
 
   @override
   Widget build(BuildContext context) {
@@ -88,29 +77,7 @@ class _UnitChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            '${unit.name} (${unit.symbol})',
-            style: AppTypography.bodySmall,
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          if (isBusy)
-            const Padding(
-              padding: EdgeInsets.all(4),
-              child: SizedBox(
-                width: 14,
-                height: 14,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            )
-          else
-            InkWell(
-              onTap: onWithdraw,
-              borderRadius: AppBorderRadius.radiusFull,
-              child: const Padding(
-                padding: EdgeInsets.all(4),
-                child: Icon(Icons.close_rounded, size: 16, color: AppColors.iconInactive),
-              ),
-            ),
+          Text('${unit.name} (${unit.symbol})', style: AppTypography.bodySmall),
         ],
       ),
     );

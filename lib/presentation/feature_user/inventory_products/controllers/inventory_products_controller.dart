@@ -16,7 +16,7 @@ import '../../../feature_shared/auth/controller/auth_controller.dart';
 const _unset = Object();
 
 /// Screen-level state for the products list: the current page, the active
-/// search/filters, pagination, which rows have an action in flight, and the
+/// search/filters, pagination, and the
 /// category/unit options the create-product form's pickers need.
 ///
 /// A flat data class with [copyWith] rather than a sealed-variant style —
@@ -36,7 +36,6 @@ class InventoryProductsState {
     required this.totalPages,
     required this.totalElements,
     required this.isLast,
-    required this.busyIds,
     required this.categoryOptions,
     required this.unitOptions,
   });
@@ -55,7 +54,6 @@ class InventoryProductsState {
     totalPages: 0,
     totalElements: 0,
     isLast: true,
-    busyIds: {},
     categoryOptions: [],
     unitOptions: [],
   );
@@ -67,9 +65,7 @@ class InventoryProductsState {
   /// spinner over stale data — a page navigation shouldn't flash content.
   final bool isLoading;
 
-  /// Set when the list failed to load. Row-level action failures (retire)
-  /// are surfaced by the screen via try/catch around the controller call
-  /// instead — this field is only ever about the list.
+  /// Set when the list failed to load.
   final String? error;
 
   final String search;
@@ -81,10 +77,6 @@ class InventoryProductsState {
   final int totalPages;
   final int totalElements;
   final bool isLast;
-
-  /// Product ids with a retire call in flight, so the row can show its own
-  /// inline spinner instead of blocking the page.
-  final Set<int> busyIds;
 
   /// Categories for the toolbar's filter and the create-product form's
   /// category picker. Loaded eagerly in [InventoryProductsController.build]
@@ -112,7 +104,6 @@ class InventoryProductsState {
     int? totalPages,
     int? totalElements,
     bool? isLast,
-    Set<int>? busyIds,
     List<InventoryCategoryModel>? categoryOptions,
     List<InventoryUnitModel>? unitOptions,
   }) {
@@ -132,7 +123,6 @@ class InventoryProductsState {
       totalPages: totalPages ?? this.totalPages,
       totalElements: totalElements ?? this.totalElements,
       isLast: isLast ?? this.isLast,
-      busyIds: busyIds ?? this.busyIds,
       categoryOptions: categoryOptions ?? this.categoryOptions,
       unitOptions: unitOptions ?? this.unitOptions,
     );
@@ -140,7 +130,7 @@ class InventoryProductsState {
 }
 
 /// Owns the products screen's data: loading/paging/filtering the product
-/// list, create/edit/retire, and the category/unit dictionaries the
+/// list, create/edit, and the category/unit dictionaries the
 /// create-product form's pickers need.
 ///
 /// A single product's purchase/selling-unit trading configuration belongs
@@ -295,16 +285,6 @@ class InventoryProductsController extends Notifier<InventoryProductsState> {
     }
   }
 
-  /// Returns the backend's own confirmation text so the caller can show
-  /// exactly what happened rather than a guessed message — the product
-  /// list is also refreshed so its row reflects the new status once this
-  /// completes.
-  Future<String> retireProduct(int id) => _withBusy(id, () async {
-    final message = await _dataSource.retire(id);
-    await refresh();
-    return message;
-  });
-
   /// Resolves a scanned barcode to the selling-unit configuration used by
   /// the till. The catalogue exposes it as a quick lookup as well.
   Future<ProductSellingUnitModel> findByBarcode(String barcode) async {
@@ -313,18 +293,6 @@ class InventoryProductsController extends Notifier<InventoryProductsState> {
     } on ApiException catch (e) {
       await _handleUnauthorized(e);
       rethrow;
-    }
-  }
-
-  Future<T> _withBusy<T>(int id, Future<T> Function() action) async {
-    state = state.copyWith(busyIds: {...state.busyIds, id});
-    try {
-      return await action();
-    } on ApiException catch (e) {
-      await _handleUnauthorized(e);
-      rethrow;
-    } finally {
-      state = state.copyWith(busyIds: {...state.busyIds}..remove(id));
     }
   }
 

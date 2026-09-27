@@ -10,20 +10,16 @@ class InventoryCategoryListCard extends StatelessWidget {
   const InventoryCategoryListCard({
     super.key,
     required this.category,
-    required this.isBusy,
     required this.onAction,
   });
 
   final InventoryCategoryModel category;
-  final bool isBusy;
   final ValueChanged<InventoryCategoryRowAction> onAction;
 
   @override
   Widget build(BuildContext context) {
     return AppCard(
-      onTap: isBusy
-          ? null
-          : () => onAction(InventoryCategoryRowAction.viewDetails),
+      onTap: () => onAction(InventoryCategoryRowAction.viewDetails),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -56,7 +52,7 @@ class InventoryCategoryListCard extends StatelessWidget {
               ],
             ),
           ),
-          InventoryCategoryRowActionsMenu(isBusy: isBusy, onSelected: onAction),
+          InventoryCategoryRowActionsMenu(onSelected: onAction),
         ],
       ),
     );

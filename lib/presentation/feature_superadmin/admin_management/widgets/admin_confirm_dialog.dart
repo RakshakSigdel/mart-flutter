@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/core.dart';
 
 /// A yes/no confirmation for an action that isn't instantly undoable
-/// (retire, re-provision, run migrations for every mart). Returns `true` if
+/// (re-provision, run migrations for every mart). Returns `true` if
 /// confirmed, `null`/`false` otherwise — the caller performs the actual
 /// action after awaiting this, so a thrown [ApiException] surfaces exactly
 /// where the caller already handles it.
@@ -44,7 +44,9 @@ class _ConfirmContent extends StatelessWidget {
       children: [
         Text(
           message,
-          style: AppTypography.bodySmall.copyWith(color: AppColors.textSecondary),
+          style: AppTypography.bodySmall.copyWith(
+            color: AppColors.textSecondary,
+          ),
         ),
         const SizedBox(height: AppSpacing.xl),
         Row(

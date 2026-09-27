@@ -11,12 +11,10 @@ class InventoryProductListCard extends StatelessWidget {
   const InventoryProductListCard({
     super.key,
     required this.product,
-    required this.isBusy,
     required this.onAction,
   });
 
   final ProductModel product;
-  final bool isBusy;
   final ValueChanged<InventoryProductRowAction> onAction;
 
   @override
@@ -57,10 +55,7 @@ class InventoryProductListCard extends StatelessWidget {
                   ],
                 ),
               ),
-              InventoryProductRowActionsMenu(
-                isBusy: isBusy,
-                onSelected: onAction,
-              ),
+              InventoryProductRowActionsMenu(onSelected: onAction),
             ],
           ),
           const SizedBox(height: AppSpacing.smMd),

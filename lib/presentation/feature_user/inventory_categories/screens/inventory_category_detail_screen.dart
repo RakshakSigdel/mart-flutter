@@ -5,9 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/core.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../data/models/models_user/inventory_categories_model.dart';
-import '../../../../data/models/models_user/inventory_units_model.dart';
 import '../controllers/inventory_category_detail_controller.dart';
-import '../widgets/inventory_categories_confirm_dialog.dart';
 import '../widgets/inventory_category_add_unit_dialog.dart';
 import '../widgets/inventory_category_thumbnail.dart';
 import '../widgets/inventory_category_unit_section.dart';
@@ -80,36 +78,6 @@ class InventoryCategoryDetailScreen extends ConsumerWidget {
       await notifier.assignUnit(picked.id, usage);
       if (context.mounted) {
         AppSnackBar.success(context, '${picked.name} added.');
-      }
-    } on ApiException catch (e) {
-      if (context.mounted) AppSnackBar.error(context, e.message);
-    }
-  }
-
-  Future<void> _withdrawUnit(
-    BuildContext context,
-    WidgetRef ref,
-    InventoryUnitModel unit,
-  ) async {
-    final confirmed = await showInventoryCategoryConfirmDialog(
-      context,
-      title: 'Withdraw unit',
-      message:
-          'Remove ${unit.name} (${unit.symbol}) from this category\'s unit policy?',
-      confirmLabel: 'Withdraw',
-      destructive: true,
-    );
-    if (confirmed != true || !context.mounted) return;
-
-    try {
-      final message = await ref
-          .read(inventoryCategoryDetailControllerProvider(categoryId).notifier)
-          .withdrawUnit(unit.id);
-      if (context.mounted) {
-        AppSnackBar.success(
-          context,
-          message.trim().isEmpty ? '${unit.name} withdrawn.' : message,
-        );
       }
     } on ApiException catch (e) {
       if (context.mounted) AppSnackBar.error(context, e.message);
@@ -214,17 +182,13 @@ class InventoryCategoryDetailScreen extends ConsumerWidget {
               InventoryCategoryUnitSection(
                 title: 'Purchase units',
                 units: state.purchaseUnits,
-                busyUnitIds: state.busyUnitIds,
                 onAdd: () => _addUnit(context, ref, CategoryUnitUsage.purchase),
-                onWithdraw: (unit) => _withdrawUnit(context, ref, unit),
               ),
               const SizedBox(height: AppSpacing.md),
               InventoryCategoryUnitSection(
                 title: 'Selling units',
                 units: state.sellingUnits,
-                busyUnitIds: state.busyUnitIds,
                 onAdd: () => _addUnit(context, ref, CategoryUnitUsage.selling),
-                onWithdraw: (unit) => _withdrawUnit(context, ref, unit),
               ),
             ],
           ),

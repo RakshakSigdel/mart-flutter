@@ -37,24 +37,24 @@ class StaffManagementState {
   });
 
   factory StaffManagementState.initial() => const StaffManagementState(
-        staff: [],
-        isLoading: true,
-        error: null,
-        search: '',
-        roleFilter: null,
-        statusFilter: null,
-        // The backend's pages are 1-indexed (page 1 is the first page) — a
-        // request for page 0 silently gets clamped to page 1 there, so
-        // starting our own counter at 0 meant "next page" only ever asked
-        // for page 1 again instead of advancing to page 2.
-        pageNumber: 1,
-        pageSize: 20,
-        totalPages: 0,
-        totalElements: 0,
-        isLast: true,
-        busyIds: {},
-        assignableRoles: [],
-      );
+    staff: [],
+    isLoading: true,
+    error: null,
+    search: '',
+    roleFilter: null,
+    statusFilter: null,
+    // The backend's pages are 1-indexed (page 1 is the first page) — a
+    // request for page 0 silently gets clamped to page 1 there, so
+    // starting our own counter at 0 meant "next page" only ever asked
+    // for page 1 again instead of advancing to page 2.
+    pageNumber: 1,
+    pageSize: 20,
+    totalPages: 0,
+    totalElements: 0,
+    isLast: true,
+    busyIds: {},
+    assignableRoles: [],
+  );
 
   final List<StaffModel> staff;
 
@@ -63,7 +63,7 @@ class StaffManagementState {
   /// spinner over stale data — a page navigation shouldn't flash content.
   final bool isLoading;
 
-  /// Set when the list failed to load. Row-level action failures (retire,
+  /// Set when the list failed to load. Row-level action failures (
   /// reset password, …) are surfaced by the screen via try/catch around the
   /// controller call instead — this field is only ever about the list.
   final String? error;
@@ -78,7 +78,7 @@ class StaffManagementState {
   final int totalElements;
   final bool isLast;
 
-  /// Staff ids with a retire/reset-password call in flight, so the row can
+  /// Staff ids with a reset-password call in flight, so the row can
   /// show its own inline spinner instead of blocking the page.
   final Set<String> busyIds;
 
@@ -110,8 +110,9 @@ class StaffManagementState {
       isLoading: isLoading ?? this.isLoading,
       error: identical(error, _unset) ? this.error : error as String?,
       search: search ?? this.search,
-      roleFilter:
-          identical(roleFilter, _unset) ? this.roleFilter : roleFilter as StaffRole?,
+      roleFilter: identical(roleFilter, _unset)
+          ? this.roleFilter
+          : roleFilter as StaffRole?,
       statusFilter: identical(statusFilter, _unset)
           ? this.statusFilter
           : statusFilter as StaffStatus?,
@@ -128,7 +129,7 @@ class StaffManagementState {
 
 /// Owns the staff-management screen's data: loading/paging/filtering the
 /// staff list, the assignable-roles lookup, and every mutation (hire, edit,
-/// retire, reset password).
+/// reset password).
 ///
 /// Mutation methods rethrow [ApiException] rather than storing it in
 /// [StaffManagementState.error] — each is triggered from a specific row or
@@ -141,7 +142,8 @@ class StaffManagementController extends Notifier<StaffManagementState> {
     return StaffManagementState.initial();
   }
 
-  StaffRemoteDataSource get _dataSource => ref.read(staffRemoteDataSourceProvider);
+  StaffRemoteDataSource get _dataSource =>
+      ref.read(staffRemoteDataSourceProvider);
 
   Future<void> refresh() => _load(page: 1);
 
@@ -241,16 +243,7 @@ class StaffManagementController extends Notifier<StaffManagementState> {
     }
   }
 
-  /// Returns the backend's own confirmation text so the caller can show
-  /// exactly what happened rather than a guessed message — the staff list is
-  /// also refreshed so its row reflects the new status once this completes.
-  Future<String> retireStaff(String id) => _withBusy(id, () async {
-        final message = await _dataSource.retire(id);
-        await refresh();
-        return message;
-      });
-
-  /// Returns the backend's own confirmation text — see [retireStaff].
+  /// Returns the backend's own password-reset confirmation text.
   Future<String> resetPassword(String id, String newPassword) =>
       _withBusy(id, () => _dataSource.resetPassword(id, newPassword));
 
@@ -285,6 +278,7 @@ class StaffManagementController extends Notifier<StaffManagementState> {
 /// happens on logout, since the whole shell is torn down — guarantees a
 /// clean slate instead.
 final staffManagementControllerProvider =
-    NotifierProvider.autoDispose<StaffManagementController, StaffManagementState>(
-  StaffManagementController.new,
-);
+    NotifierProvider.autoDispose<
+      StaffManagementController,
+      StaffManagementState
+    >(StaffManagementController.new);

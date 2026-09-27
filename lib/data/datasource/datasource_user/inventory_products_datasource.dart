@@ -157,18 +157,6 @@ class InventoryProductsRemoteDataSource {
     }
   }
 
-  /// Not a hard delete — same "retire" semantics as staff/mart accounts.
-  Future<String> retire(int id) async {
-    try {
-      final response = await _dio.delete<Map<String, dynamic>>(
-        '/inventory/products/$id',
-      );
-      return _unwrap(response.data, (raw) => raw as String);
-    } on DioException catch (e) {
-      throw ApiException.fromDioException(e);
-    }
-  }
-
   // ─── Purchase units ───────────────────────────────────────────────────
 
   Future<List<ProductPurchaseUnitModel>> purchaseUnits(int id) async {
@@ -252,17 +240,6 @@ class InventoryProductsRemoteDataSource {
     }
   }
 
-  Future<String> removePurchaseUnit(int id, int purchaseUnitId) async {
-    try {
-      final response = await _dio.delete<Map<String, dynamic>>(
-        '/inventory/products/$id/purchase-units/$purchaseUnitId',
-      );
-      return _unwrap(response.data, (raw) => raw as String);
-    } on DioException catch (e) {
-      throw ApiException.fromDioException(e);
-    }
-  }
-
   /// Opens a new VAT rate, closing whichever one is currently in force.
   Future<ProductPurchaseUnitDetailModel> openVatRate(
     int id,
@@ -338,17 +315,6 @@ class InventoryProductsRemoteDataSource {
         response.data,
         (raw) => ProductSellingUnitModel.fromJson(raw as Map<String, dynamic>),
       );
-    } on DioException catch (e) {
-      throw ApiException.fromDioException(e);
-    }
-  }
-
-  Future<String> removeSellingUnit(int id, int sellingUnitId) async {
-    try {
-      final response = await _dio.delete<Map<String, dynamic>>(
-        '/inventory/products/$id/selling-units/$sellingUnitId',
-      );
-      return _unwrap(response.data, (raw) => raw as String);
     } on DioException catch (e) {
       throw ApiException.fromDioException(e);
     }

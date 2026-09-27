@@ -29,7 +29,8 @@ class InventoryUnitsRemoteDataSource {
         '/inventory/units',
         queryParameters: {
           if (search != null && search.isNotEmpty) 'search': search,
-          if (measurementType != null) 'measurementType': measurementType.apiValue,
+          if (measurementType != null)
+            'measurementType': measurementType.apiValue,
           'page': page,
           'size': size,
           if (sortBy != null) 'sortBy': sortBy,
@@ -50,7 +51,9 @@ class InventoryUnitsRemoteDataSource {
 
   Future<InventoryUnitModel> getById(int id) async {
     try {
-      final response = await _dio.get<Map<String, dynamic>>('/inventory/units/$id');
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/inventory/units/$id',
+      );
       return _unwrap(
         response.data,
         (raw) => InventoryUnitModel.fromJson(raw as Map<String, dynamic>),
@@ -62,12 +65,15 @@ class InventoryUnitsRemoteDataSource {
 
   /// Every unit, unpaged — for pickers that choose one (e.g. a product's
   /// unit field). Not used by the units screen itself.
-  Future<List<InventoryUnitModel>> selection({UnitMeasurementType? measurementType}) async {
+  Future<List<InventoryUnitModel>> selection({
+    UnitMeasurementType? measurementType,
+  }) async {
     try {
       final response = await _dio.get<Map<String, dynamic>>(
         '/inventory/units/selection',
         queryParameters: {
-          if (measurementType != null) 'measurementType': measurementType.apiValue,
+          if (measurementType != null)
+            'measurementType': measurementType.apiValue,
         },
       );
       return _unwrap(
@@ -96,7 +102,10 @@ class InventoryUnitsRemoteDataSource {
     }
   }
 
-  Future<InventoryUnitModel> update(int id, UpsertInventoryUnitRequest request) async {
+  Future<InventoryUnitModel> update(
+    int id,
+    UpsertInventoryUnitRequest request,
+  ) async {
     try {
       final response = await _dio.put<Map<String, dynamic>>(
         '/inventory/units/$id',
@@ -106,15 +115,6 @@ class InventoryUnitsRemoteDataSource {
         response.data,
         (raw) => InventoryUnitModel.fromJson(raw as Map<String, dynamic>),
       );
-    } on DioException catch (e) {
-      throw ApiException.fromDioException(e);
-    }
-  }
-
-  Future<String> remove(int id) async {
-    try {
-      final response = await _dio.delete<Map<String, dynamic>>('/inventory/units/$id');
-      return _unwrap(response.data, (raw) => raw as String);
     } on DioException catch (e) {
       throw ApiException.fromDioException(e);
     }

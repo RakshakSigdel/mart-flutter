@@ -112,18 +112,6 @@ class VendorRemoteDataSource {
     }
   }
 
-  /// A hard delete — "remove a vendor nothing is recorded against" per the
-  /// endpoint's own description, unlike the "retire"-style removes
-  /// elsewhere in this app.
-  Future<String> remove(int id) async {
-    try {
-      final response = await _dio.delete<Map<String, dynamic>>('/vendors/$id');
-      return _unwrap(response.data, (raw) => raw as String);
-    } on DioException catch (e) {
-      throw ApiException.fromDioException(e);
-    }
-  }
-
   // ─── Balance ──────────────────────────────────────────────────────────
 
   Future<PageResponse<VendorLedgerEntryModel>> ledger(

@@ -31,26 +31,24 @@ class InventoryUnitsState {
     required this.totalPages,
     required this.totalElements,
     required this.isLast,
-    required this.busyIds,
   });
 
   factory InventoryUnitsState.initial() => const InventoryUnitsState(
-        units: [],
-        isLoading: true,
-        error: null,
-        search: '',
-        measurementTypeFilter: null,
-        // The backend's pages are 1-indexed (page 1 is the first page) — a
-        // request for page 0 silently gets clamped to page 1 there, so
-        // starting our own counter at 0 meant "next page" only ever asked
-        // for page 1 again instead of advancing to page 2.
-        pageNumber: 1,
-        pageSize: 20,
-        totalPages: 0,
-        totalElements: 0,
-        isLast: true,
-        busyIds: {},
-      );
+    units: [],
+    isLoading: true,
+    error: null,
+    search: '',
+    measurementTypeFilter: null,
+    // The backend's pages are 1-indexed (page 1 is the first page) — a
+    // request for page 0 silently gets clamped to page 1 there, so
+    // starting our own counter at 0 meant "next page" only ever asked
+    // for page 1 again instead of advancing to page 2.
+    pageNumber: 1,
+    pageSize: 20,
+    totalPages: 0,
+    totalElements: 0,
+    isLast: true,
+  );
 
   final List<InventoryUnitModel> units;
 
@@ -59,9 +57,7 @@ class InventoryUnitsState {
   /// spinner over stale data — a page navigation shouldn't flash content.
   final bool isLoading;
 
-  /// Set when the list failed to load. Row-level action failures (remove)
-  /// are surfaced by the screen via try/catch around the controller call
-  /// instead — this field is only ever about the list.
+  /// Set when the list failed to load.
   final String? error;
 
   final String search;
@@ -72,10 +68,6 @@ class InventoryUnitsState {
   final int totalPages;
   final int totalElements;
   final bool isLast;
-
-  /// Unit ids with a remove call in flight, so the row can show its own
-  /// inline spinner instead of blocking the page.
-  final Set<int> busyIds;
 
   bool get isEmpty => !isLoading && error == null && units.isEmpty;
   bool get hasNextPage => !isLast;
@@ -92,7 +84,6 @@ class InventoryUnitsState {
     int? totalPages,
     int? totalElements,
     bool? isLast,
-    Set<int>? busyIds,
   }) {
     return InventoryUnitsState(
       units: units ?? this.units,
@@ -107,13 +98,12 @@ class InventoryUnitsState {
       totalPages: totalPages ?? this.totalPages,
       totalElements: totalElements ?? this.totalElements,
       isLast: isLast ?? this.isLast,
-      busyIds: busyIds ?? this.busyIds,
     );
   }
 }
 
 /// Owns the units screen's data: loading/paging/filtering the unit list and
-/// every mutation (create, edit, remove).
+/// every mutation (create, edit).
 ///
 /// Mutation methods rethrow [ApiException] rather than storing it in
 /// [InventoryUnitsState.error] — each is triggered from a specific row or
@@ -177,7 +167,9 @@ class InventoryUnitsController extends Notifier<InventoryUnitsState> {
     }
   }
 
-  Future<InventoryUnitModel> createUnit(UpsertInventoryUnitRequest request) async {
+  Future<InventoryUnitModel> createUnit(
+    UpsertInventoryUnitRequest request,
+  ) async {
     try {
       final unit = await _dataSource.create(request);
       await refresh();
@@ -188,7 +180,10 @@ class InventoryUnitsController extends Notifier<InventoryUnitsState> {
     }
   }
 
-  Future<InventoryUnitModel> updateUnit(int id, UpsertInventoryUnitRequest request) async {
+  Future<InventoryUnitModel> updateUnit(
+    int id,
+    UpsertInventoryUnitRequest request,
+  ) async {
     try {
       final unit = await _dataSource.update(id, request);
       await refresh();
@@ -196,27 +191,6 @@ class InventoryUnitsController extends Notifier<InventoryUnitsState> {
     } on ApiException catch (e) {
       await _handleUnauthorized(e);
       rethrow;
-    }
-  }
-
-  /// Returns the backend's own confirmation text so the caller can show
-  /// exactly what happened rather than a guessed message — the unit list is
-  /// also refreshed so the removed row disappears once this completes.
-  Future<String> removeUnit(int id) => _withBusy(id, () async {
-        final message = await _dataSource.remove(id);
-        await refresh();
-        return message;
-      });
-
-  Future<T> _withBusy<T>(int id, Future<T> Function() action) async {
-    state = state.copyWith(busyIds: {...state.busyIds, id});
-    try {
-      return await action();
-    } on ApiException catch (e) {
-      await _handleUnauthorized(e);
-      rethrow;
-    } finally {
-      state = state.copyWith(busyIds: {...state.busyIds}..remove(id));
     }
   }
 
@@ -238,5 +212,5 @@ class InventoryUnitsController extends Notifier<InventoryUnitsState> {
 /// same reasoning (and the bug it was fixing).
 final inventoryUnitsControllerProvider =
     NotifierProvider.autoDispose<InventoryUnitsController, InventoryUnitsState>(
-  InventoryUnitsController.new,
-);
+      InventoryUnitsController.new,
+    );

@@ -111,19 +111,6 @@ class StaffRemoteDataSource {
     }
   }
 
-  /// Retires the staff account — not a hard delete, per the same convention
-  /// as `AdminRemoteDataSource.retire`.
-  Future<String> retire(String id) async {
-    try {
-      final response = await _dio.delete<Map<String, dynamic>>(
-        '/admin/staff/$id',
-      );
-      return _unwrap(response.data, (raw) => raw as String);
-    } on DioException catch (e) {
-      throw ApiException.fromDioException(e);
-    }
-  }
-
   Future<String> resetPassword(String id, String newPassword) async {
     try {
       final response = await _dio.post<Map<String, dynamic>>(

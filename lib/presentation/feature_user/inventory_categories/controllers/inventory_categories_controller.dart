@@ -30,7 +30,6 @@ class InventoryCategoriesState {
     required this.totalPages,
     required this.totalElements,
     required this.isLast,
-    required this.busyIds,
   });
 
   factory InventoryCategoriesState.initial() => const InventoryCategoriesState(
@@ -47,7 +46,6 @@ class InventoryCategoriesState {
     totalPages: 0,
     totalElements: 0,
     isLast: true,
-    busyIds: {},
   );
 
   final List<InventoryCategoryModel> categories;
@@ -57,9 +55,7 @@ class InventoryCategoriesState {
   /// stale data — a page navigation shouldn't flash content.
   final bool isLoading;
 
-  /// Set when the list failed to load. Row-level action failures (remove)
-  /// are surfaced by the screen via try/catch around the controller call
-  /// instead — this field is only ever about the list.
+  /// Set when the list failed to load.
   final String? error;
 
   final String search;
@@ -69,10 +65,6 @@ class InventoryCategoriesState {
   final int totalPages;
   final int totalElements;
   final bool isLast;
-
-  /// Category ids with a remove call in flight, so the row can show its own
-  /// inline spinner instead of blocking the page.
-  final Set<int> busyIds;
 
   bool get isEmpty => !isLoading && error == null && categories.isEmpty;
   bool get hasNextPage => !isLast;
@@ -88,7 +80,6 @@ class InventoryCategoriesState {
     int? totalPages,
     int? totalElements,
     bool? isLast,
-    Set<int>? busyIds,
   }) {
     return InventoryCategoriesState(
       categories: categories ?? this.categories,
@@ -100,13 +91,12 @@ class InventoryCategoriesState {
       totalPages: totalPages ?? this.totalPages,
       totalElements: totalElements ?? this.totalElements,
       isLast: isLast ?? this.isLast,
-      busyIds: busyIds ?? this.busyIds,
     );
   }
 }
 
 /// Owns the categories screen's data: loading/paging/searching the category
-/// list, and create/edit/remove. Unit-policy management (assign/withdraw,
+/// list, and create/edit. Unit-policy management (assign,
 /// product count) belongs to one category at a time and lives in
 /// `InventoryCategoryDetailController` instead.
 ///
@@ -195,29 +185,6 @@ class InventoryCategoriesController extends Notifier<InventoryCategoriesState> {
     } on ApiException catch (e) {
       await _handleUnauthorized(e);
       rethrow;
-    }
-  }
-
-  /// Returns the backend's own confirmation text so the caller can show
-  /// exactly what happened rather than a guessed message — the category
-  /// list is also refreshed so the removed row disappears once this
-  /// completes.
-  Future<String> removeCategory(int id) => _withBusy(id, () async {
-    final message = await _dataSource.remove(id);
-    await refresh();
-    ref.invalidate(inventoryProductsControllerProvider);
-    return message;
-  });
-
-  Future<T> _withBusy<T>(int id, Future<T> Function() action) async {
-    state = state.copyWith(busyIds: {...state.busyIds, id});
-    try {
-      return await action();
-    } on ApiException catch (e) {
-      await _handleUnauthorized(e);
-      rethrow;
-    } finally {
-      state = state.copyWith(busyIds: {...state.busyIds}..remove(id));
     }
   }
 

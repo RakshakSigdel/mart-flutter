@@ -3,11 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/core.dart';
-import '../../../../core/network/api_exception.dart';
 import '../../../../data/models/models_user/inventory_units_model.dart';
 import '../../../shared/widgets/section_ui.dart';
 import '../controllers/inventory_units_controller.dart';
-import '../widgets/inventory_units_confirm_dialog.dart';
 import '../widgets/inventory_units_list_card.dart';
 import '../widgets/inventory_units_pagination_bar.dart';
 import '../widgets/inventory_units_row_actions.dart';
@@ -16,7 +14,7 @@ import '../widgets/inventory_units_toolbar.dart';
 
 /// Units landing screen: the signed-in mart's unit-of-measure dictionary,
 /// with search, filtering, pagination, and the full lifecycle of actions
-/// the `/inventory/units` endpoints expose (add, edit, remove).
+/// the `/inventory/units` endpoints expose (add, edit).
 ///
 /// Rendered as a branch of [AdminShellScreen] — no [Scaffold]/`AppBar` of
 /// its own, those live on the shell.
@@ -82,36 +80,8 @@ class _InventoryUnitsScreenState extends ConsumerState<InventoryUnitsScreen> {
           AppSnackBar.success(context, 'Unit updated.');
         }
         break;
-      case InventoryUnitRowAction.remove:
-        final confirmed = await showInventoryUnitConfirmDialog(
-          context,
-          title: 'Remove unit',
-          message:
-              '${unit.name} (${unit.symbol}) will be removed from your '
-              'unit dictionary. This cannot be undone.',
-          confirmLabel: 'Remove',
-          destructive: true,
-        );
-        if (confirmed != true) return;
-        try {
-          final message = await _controller.removeUnit(unit.id);
-          if (mounted) {
-            AppSnackBar.success(
-              context,
-              _clearMessage(message, '${unit.name} has been removed.'),
-            );
-          }
-        } on ApiException catch (e) {
-          if (mounted) AppSnackBar.error(context, e.message);
-        }
-        break;
     }
   }
-
-  /// The backend's own confirmation text, shown as-is — falls back to a
-  /// plain-language default only if it ever sends an empty string.
-  static String _clearMessage(String backendMessage, String fallback) =>
-      backendMessage.trim().isEmpty ? fallback : backendMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -174,8 +144,7 @@ class _InventoryUnitsScreenState extends ConsumerState<InventoryUnitsScreen> {
                   SectionPanelHeader(
                     icon: Icons.format_list_bulleted_rounded,
                     eyebrow: hasFilters ? 'FILTERED UNITS' : 'ALL UNITS',
-                    subtitle:
-                        'Select a custom unit to edit. System units are read only.',
+                    subtitle: 'Select a custom unit to edit. System units are read only.',
                     trailing: SectionBadge(
                       label: state.isLoading
                           ? 'Loading…'
@@ -237,7 +206,6 @@ class _InventoryUnitsScreenState extends ConsumerState<InventoryUnitsScreen> {
       return SingleChildScrollView(
         child: InventoryUnitsTable(
           units: state.units,
-          busyIds: state.busyIds,
           onAction: _handleRowAction,
         ),
       );
@@ -251,7 +219,6 @@ class _InventoryUnitsScreenState extends ConsumerState<InventoryUnitsScreen> {
         final unit = state.units[index];
         return InventoryUnitListCard(
           unit: unit,
-          isBusy: state.busyIds.contains(unit.id),
           onAction: (action) => _handleRowAction(unit, action),
         );
       },
