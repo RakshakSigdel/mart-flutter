@@ -22,11 +22,8 @@ import 'purchase_line_item_row.dart';
 /// it pushes next, rather than a bare `true` the caller would need to
 /// refetch to act on.
 ///
-/// Shaped around what receiving stock actually is: goods first. One scan or
-/// search box adds a line already filled in with the product's usual pack
-/// and cost, so the common case is scan, check, save. The supplier's bill
-/// details sit above it, and everything that only some bills need (tax,
-/// discount, note) stays folded away.
+/// Supplier, received goods, then payment and review. The save bar stays
+/// visible while the form scrolls, including on a phone.
 class PurchaseForm extends ConsumerStatefulWidget {
   const PurchaseForm({super.key});
 
@@ -51,6 +48,9 @@ class _PurchaseFormState extends ConsumerState<PurchaseForm> {
   List<VendorModel> _vendorOptions = const [];
   bool _submitting = false;
   bool _addingLine = false;
+  bool _loadingVendors = true;
+  bool _vendorLoadFailed = false;
+  final _scrollController = ScrollController();
   String? _errorMessage;
 
   @override
@@ -63,19 +63,25 @@ class _PurchaseFormState extends ConsumerState<PurchaseForm> {
   }
 
   Future<void> _loadVendors() async {
+    setState(() {
+      _loadingVendors = true;
+      _vendorLoadFailed = false;
+    });
     try {
       final vendors = await ref
           .read(vendorRemoteDataSourceProvider)
           .selection();
       if (mounted) setState(() => _vendorOptions = vendors);
     } on ApiException {
-      // Swallowed — the picker just shows an empty list if this never
-      // resolves; not worth a screen-level error for a secondary dictionary.
+      if (mounted) setState(() => _vendorLoadFailed = true);
+    } finally {
+      if (mounted) setState(() => _loadingVendors = false);
     }
   }
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _billNumberController.dispose();
     _discountController.dispose();
     _remarkController.dispose();
@@ -95,6 +101,12 @@ class _PurchaseFormState extends ConsumerState<PurchaseForm> {
           );
       return result.content;
     } on ApiException {
+      if (mounted) {
+        AppSnackBar.error(
+          context,
+          'Could not load products. Please try again.',
+        );
+      }
       return const [];
     }
   }
@@ -111,7 +123,14 @@ class _PurchaseFormState extends ConsumerState<PurchaseForm> {
           .read(inventoryProductsRemoteDataSourceProvider)
           .purchaseUnits(product.id);
     } on ApiException {
-      // Fall through with no packs; the row asks the user to set one up.
+      if (mounted) {
+        setState(() => _addingLine = false);
+        AppSnackBar.error(
+          context,
+          'Could not load packs. Please add this product again.',
+        );
+      }
+      return;
     }
     if (!mounted) return;
 
@@ -164,7 +183,18 @@ class _PurchaseFormState extends ConsumerState<PurchaseForm> {
 
   Future<void> _submit() async {
     if (_submitting || _addingLine) return;
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final invalidFields = _formKey.currentState?.validateGranularly() ?? {};
+    if (invalidFields.isNotEmpty) {
+      Scrollable.ensureVisible(
+        invalidFields.first.context,
+        duration: const Duration(milliseconds: 300),
+        alignment: 0.15,
+      );
+      setState(
+        () => _errorMessage = 'Check the highlighted fields before saving.',
+      );
+      return;
+    }
 
     final vendor = _vendor;
     if (vendor == null) {
@@ -229,414 +259,633 @@ class _PurchaseFormState extends ConsumerState<PurchaseForm> {
   String? _requiredValidator(String? value, String label) =>
       (value == null || value.trim().isEmpty) ? '$label is required' : null;
 
-  // ── Build ─────────────────────────────────────────────────────────────────
-
   @override
   Widget build(BuildContext context) {
     return Form(
       key: _formKey,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          // Each desktop area scrolls independently: adding more products
-          // does not push the supplier details or Save button off screen.
-          Widget pane(Widget child) => constraints.hasBoundedHeight
-              ? SingleChildScrollView(primary: false, child: child)
-              : child;
-
-          if (constraints.maxWidth >= 1200) {
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(width: 300, child: pane(_buildBillPanel(false))),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(child: pane(_buildItemsPanel())),
-                const SizedBox(width: AppSpacing.md),
-                SizedBox(width: 320, child: pane(_buildTotalsPanel())),
-              ],
-            );
-          }
-
-          if (constraints.maxWidth >= 800) {
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: pane(_buildItemsPanel())),
-                const SizedBox(width: AppSpacing.md),
-                SizedBox(
-                  width: 320,
-                  child: pane(
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
+      child: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1240),
+                  child: AbsorbPointer(
+                    absorbing: _submitting,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _buildBillPanel(false),
-                        const SizedBox(height: AppSpacing.md),
-                        _buildTotalsPanel(),
+                        _buildIntro(),
+                        const SizedBox(height: 24),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final main = Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _buildBillPanel(),
+                                const SizedBox(height: 20),
+                                _buildItemsPanel(),
+                              ],
+                            );
+                            if (constraints.maxWidth < 1000) {
+                              return Column(
+                                children: [
+                                  main,
+                                  const SizedBox(height: 20),
+                                  _buildTotalsPanel(),
+                                ],
+                              );
+                            }
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: main),
+                                const SizedBox(width: 24),
+                                SizedBox(
+                                  width: 350,
+                                  child: _buildTotalsPanel(),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
                       ],
                     ),
                   ),
                 ),
-              ],
-            );
-          }
-
-          final wide = constraints.maxWidth >= 560;
-          return pane(
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildBillPanel(wide),
-                const SizedBox(height: AppSpacing.md),
-                _buildItemsPanel(),
-                const SizedBox(height: AppSpacing.md),
-                _buildTotalsPanel(),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildBillPanel(bool wide) {
-    final supplier = AppSearchableDropdownField<VendorModel>(
-      label: 'Supplier',
-      selectedItem: _vendor,
-      items: _vendorOptions,
-      itemLabel: (v) => v.name,
-      hint: 'Who did you buy from?',
-      onChanged: (v) => setState(() => _vendor = v),
-      validator: (v) => v == null ? 'Supplier is required' : null,
-    );
-
-    final billNumber = AppTextField(
-      controller: _billNumberController,
-      label: 'Their bill number',
-      hint: 'e.g. INV-2026-0142',
-      enabled: !_submitting,
-      validator: (v) => _requiredValidator(v, 'Bill number'),
-    );
-
-    final date = AppDateField(
-      label: 'Arrived on',
-      value: _purchaseDate,
-      enabled: !_submitting,
-      onChanged: (date) => setState(() => _purchaseDate = date),
-    );
-
-    final payment = AppDropdownField<PaymentMethod>(
-      label: 'Paid by',
-      value: _paymentMethod,
-      enabled: !_submitting,
-      items: [
-        for (final method in PaymentMethod.values)
-          DropdownMenuItem(value: method, child: Text(method.label)),
-      ],
-      onChanged: (value) {
-        if (value != null) setState(() => _paymentMethod = value);
-      },
-    );
-
-    return SectionPanel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SectionPanelHeader(
-            icon: Icons.local_shipping_rounded,
-            eyebrow: 'THE BILL',
-            subtitle: '1. Select the supplier and enter their bill details',
-          ),
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                supplier,
-                const SizedBox(height: AppSpacing.smMd),
-                billNumber,
-                const SizedBox(height: AppSpacing.md),
-                if (wide)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: date),
-                      const SizedBox(width: AppSpacing.smMd),
-                      Expanded(child: payment),
-                    ],
-                  )
-                else ...[
-                  date,
-                  const SizedBox(height: AppSpacing.smMd),
-                  payment,
-                ],
-              ],
+              ),
             ),
           ),
+          _buildSaveBar(),
         ],
       ),
     );
   }
 
-  Widget _buildItemsPanel() {
-    return SectionPanel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SectionPanelHeader(
-            icon: Icons.inventory_rounded,
-            eyebrow: 'WHAT ARRIVED',
-            subtitle: _lines.isEmpty
-                ? '2. Add products, then check each unit, quantity and cost'
-                : '${_lines.length} item${_lines.length == 1 ? '' : 's'} on this bill',
-            trailing: SectionBadge(label: '${_lines.length}'),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildAddBar(),
-                const SizedBox(height: AppSpacing.smMd),
-                if (_lines.isEmpty)
-                  _EmptyLines()
-                else
-                  for (var i = 0; i < _lines.length; i++) ...[
-                    if (i > 0) const SizedBox(height: AppSpacing.md),
-                    PurchaseLineItemRow(
-                      key: _lineKeys[i],
-                      line: _lines[i],
-                      enabled: !_submitting,
-                      onChanged: (updated) =>
-                          setState(() => _lines[i] = updated),
-                      onRemove: () => setState(() {
-                        _lines.removeAt(i);
-                        _lineKeys.removeAt(i);
-                      }),
-                    ),
-                  ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAddBar() {
-    return Row(
+  Widget _buildIntro() => Container(
+    padding: const EdgeInsets.all(24),
+    decoration: BoxDecoration(
+      color: AppColors.primarySoft,
+      borderRadius: BorderRadius.circular(24),
+      border: Border.all(color: AppColors.primary.withValues(alpha: .3)),
+    ),
+    child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: AppSearchableDropdownField<ProductModel>(
-            // Always unselected: picking a product adds a line rather than
-            // filling this box in.
-            label: 'Add an item',
-            selectedItem: null,
-            asyncItems: _searchProducts,
-            itemLabel: (p) =>
-                p.productCode == null ? p.name : '${p.name} (${p.productCode})',
-            hint: 'Scan a barcode or search by name',
-            onChanged: (product) {
-              if (product != null && !_submitting && !_addingLine)
-                _addLine(product);
-            },
-          ),
+        const CircleAvatar(
+          radius: 26,
+          backgroundColor: AppColors.primary,
+          foregroundColor: AppColors.textOnPrimary,
+          child: Icon(Icons.inventory_2_outlined, size: 28),
         ),
-        const SizedBox(width: AppSpacing.sm),
-        Padding(
-          padding: const EdgeInsets.only(top: 26),
-          child: _ScanButton(
-            busy: _addingLine,
-            onPressed: _submitting ? null : _scanToAdd,
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('New goods for your shop', style: AppTypography.heading),
+              const SizedBox(height: 6),
+              Text('सामान भित्र्याउनुहोस्', style: AppTypography.body),
+              const SizedBox(height: 8),
+              Text(
+                'Keep the supplier’s bill beside you. Add what arrived, check the cost, then save.',
+                style: AppTypography.bodySmall,
+              ),
+            ],
           ),
         ),
       ],
-    );
-  }
+    ),
+  );
 
-  Widget _buildTotalsPanel() {
-    return SectionPanel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SectionPanelHeader(
-            icon: Icons.fact_check_outlined,
-            eyebrow: 'REVIEW & SAVE',
-            subtitle: '3. Check the items and total against the supplier bill',
-          ),
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _TotalRow(
-                  label: 'Goods total',
-                  value: 'Rs. ${formatMoneyAmount(_goodsTotal)}',
-                ),
-                const SizedBox(height: AppSpacing.smMd),
-                AppTextField(
-                  controller: _discountController,
-                  label: 'Discount from supplier (optional)',
-                  hint: '0',
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                  ],
-                  enabled: !_submitting,
-                  onChanged: (_) => setState(() {}),
-                ),
-                const SizedBox(height: AppSpacing.smMd),
-                _MoreOptions(
-                  taxScheme: _taxScheme,
-                  remarkController: _remarkController,
-                  enabled: !_submitting,
-                  onTaxSchemeChanged: (value) =>
-                      setState(() => _taxScheme = value),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            decoration: const BoxDecoration(
-              color: AppColors.surfaceSunken,
-              border: Border(top: BorderSide(color: AppColors.border)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'BILL TOTAL',
-                        style: AppTypography.eyebrow.copyWith(
-                          color: AppColors.textMuted,
-                        ),
-                      ),
-                    ),
-                    Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          'Rs. ${formatMoneyAmount(_netEstimate)}',
-                          style: AppTypography.price,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'VAT and the final total are confirmed when you save.',
-                  style: AppTypography.caption,
-                ),
-                AppFormError(message: _errorMessage),
-                const SizedBox(height: AppSpacing.smMd),
-                BrandActionButton(
-                  label: 'Save received stock',
-                  icon: Icons.check_circle_outline_rounded,
-                  loading: _submitting || _addingLine,
-                  onPressed: _submit,
-                ),
-              ],
-            ),
-          ),
+  Widget _buildBillPanel() => _ReceiveSection(
+    number: '1',
+    title: 'Supplier & bill',
+    subtitle: 'कसबाट सामान आयो? • Copy these details from the bill.',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_loadingVendors) ...[
+          const LinearProgressIndicator(),
+          const SizedBox(height: 8),
+          const Text('Loading suppliers…', style: AppTypography.bodySmall),
+          const SizedBox(height: 12),
         ],
+        AppSearchableDropdownField<VendorModel>(
+          label: 'Supplier / सप्लायर',
+          selectedItem: _vendor,
+          items: _vendorOptions,
+          itemLabel: (v) => v.name,
+          hint: 'Choose a supplier',
+          searchHint: 'Type the supplier’s name',
+          onChanged: (v) => setState(() => _vendor = v),
+          validator: (v) =>
+              v == null ? 'Choose the supplier on your bill' : null,
+        ),
+        if (_vendorLoadFailed)
+          TextButton.icon(
+            onPressed: _loadVendors,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Could not load suppliers. Try again'),
+          )
+        else if (!_loadingVendors && _vendorOptions.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text(
+              'Add your supplier in Suppliers first, then return here.',
+              style: AppTypography.bodySmall,
+            ),
+          ),
+        const SizedBox(height: 18),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final bill = AppTextField(
+              controller: _billNumberController,
+              label: 'Bill number / बिल नं.',
+              hint: 'e.g. 1254',
+              prefixIcon: Icons.receipt_long_outlined,
+              validator: (v) => _requiredValidator(v, 'Bill number'),
+              textInputAction: TextInputAction.next,
+            );
+            final date = AppDateField(
+              label: 'Received date (AD)',
+              value: _purchaseDate,
+              onChanged: (date) => setState(() => _purchaseDate = date),
+            );
+            if (constraints.maxWidth < 500) {
+              return Column(children: [bill, const SizedBox(height: 18), date]);
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: bill),
+                const SizedBox(width: 16),
+                Expanded(child: date),
+              ],
+            );
+          },
+        ),
+      ],
+    ),
+  );
+
+  Widget _buildItemsPanel() => _ReceiveSection(
+    number: '2',
+    title: 'What arrived?',
+    subtitle: 'आएको सामान • Add each product from the bill.',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_lines.isEmpty) ...[
+          _buildProductPicker(),
+          const SizedBox(height: 16),
+        ],
+        if (_lines.isEmpty)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              children: [
+                const Icon(
+                  Icons.add_box_outlined,
+                  size: 40,
+                  color: AppColors.primaryDeep,
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Start with your first product',
+                  style: AppTypography.subtitle,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Choose a product above or scan its barcode.\nIts usual pack and cost will be filled in for you.',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.bodySmall,
+                ),
+              ],
+            ),
+          )
+        else ...[
+          Text(
+            '${_lines.length} item${_lines.length == 1 ? '' : 's'} added • Check quantities and buying costs',
+            style: AppTypography.bodySmall,
+          ),
+          const SizedBox(height: 12),
+          for (var i = 0; i < _lines.length; i++) ...[
+            if (i > 0) const SizedBox(height: 14),
+            PurchaseLineItemRow(
+              key: _lineKeys[i],
+              line: _lines[i],
+              enabled: !_submitting,
+              onChanged: (updated) => setState(() => _lines[i] = updated),
+              onRemove: () => _removeLine(i),
+            ),
+          ],
+          const SizedBox(height: 16),
+          _buildProductPicker(),
+        ],
+      ],
+    ),
+  );
+
+  Widget _buildProductPicker() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      AppSearchableDropdownField<ProductModel>(
+        key: ValueKey(_lineKeys.length),
+        label: _lines.isEmpty
+            ? 'Find a product / सामान खोज्नुहोस्'
+            : 'Add another product / अर्को सामान थप्नुहोस्',
+        selectedItem: null,
+        asyncItems: _searchProducts,
+        itemLabel: (p) =>
+            p.productCode == null ? p.name : '${p.name} (${p.productCode})',
+        hint: 'Choose or search for a product',
+        searchHint: 'Type a name or barcode',
+        onChanged: (p) {
+          if (p != null) _addLine(p);
+        },
+      ),
+      const SizedBox(height: 10),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+          onPressed: _addingLine ? null : _scanToAdd,
+          icon: const Icon(Icons.qr_code_scanner_rounded),
+          label: const Text('Scan barcode'),
+        ),
+      ),
+      if (_addingLine)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 12),
+          child: LinearProgressIndicator(),
+        ),
+    ],
+  );
+
+  void _removeLine(int index) {
+    final line = _lines[index];
+    final key = _lineKeys[index];
+    setState(() {
+      _lines.removeAt(index);
+      _lineKeys.removeAt(index);
+    });
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${line.product.name} removed'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () {
+            if (!mounted || _submitting) return;
+            setState(() {
+              final position = index.clamp(0, _lines.length);
+              _lines.insert(position, line);
+              _lineKeys.insert(position, key);
+            });
+          },
+        ),
       ),
     );
   }
+
+  Widget _buildTotalsPanel() => _ReceiveSection(
+    number: '3',
+    title: 'Check your bill',
+    subtitle: 'बिल जाँच्नुहोस् • Payment & total',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('How are you paying?', style: AppTypography.subtitle),
+        const SizedBox(height: 12),
+        LayoutBuilder(
+          builder: (context, constraints) => Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final method in PaymentMethod.values)
+                SizedBox(
+                  width: constraints.maxWidth < 260
+                      ? constraints.maxWidth
+                      : (constraints.maxWidth - 10) / 2,
+                  child: _PaymentChoice(
+                    method: method,
+                    selected: _paymentMethod == method,
+                    onTap: () => setState(() => _paymentMethod = method),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        AppDropdownField<TaxScheme>(
+          label: 'Tax shown on the bill',
+          value: _taxScheme,
+          items: const [
+            DropdownMenuItem(value: TaxScheme.vat, child: Text('VAT bill')),
+            DropdownMenuItem(
+              value: TaxScheme.nonVat,
+              child: Text('Non-VAT bill'),
+            ),
+          ],
+          onChanged: (v) {
+            if (v != null) setState(() => _taxScheme = v);
+          },
+        ),
+        const SizedBox(height: 18),
+        AppTextField(
+          controller: _discountController,
+          label: 'Bill discount (Rs.) • optional',
+          hint: '0.00',
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}$')),
+          ],
+          onChanged: (_) => setState(() {}),
+          validator: (v) {
+            if (v == null || v.trim().isEmpty) return null;
+            final discount = double.tryParse(v);
+            if (discount == null || !discount.isFinite || discount < 0)
+              return 'Enter a valid discount';
+            if (discount > _goodsTotal)
+              return 'Discount cannot exceed the goods total';
+            return null;
+          },
+        ),
+        const SizedBox(height: 8),
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          shape: const Border(),
+          collapsedShape: const Border(),
+          title: const Text(
+            'Add a note (optional)',
+            style: AppTypography.bodySmall,
+          ),
+          leading: const Icon(Icons.notes_rounded, size: 20),
+          children: [
+            AppTextField.multiline(
+              controller: _remarkController,
+              label: 'Note',
+              hint: 'Anything to remember about this delivery',
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+        const Divider(height: 28),
+        _TotalRow(
+          label: 'Goods total',
+          value: 'Rs. ${formatMoneyAmount(_goodsTotal)}',
+        ),
+        const SizedBox(height: 12),
+        _TotalRow(
+          label: 'Discount',
+          value: '− Rs. ${formatMoneyAmount(_discount)}',
+        ),
+        const SizedBox(height: 20),
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Total before tax', style: AppTypography.bodySmall),
+              const SizedBox(height: 8),
+              Text(
+                'Rs. ${formatMoneyAmount(_netEstimate)}',
+                style: AppTypography.metric,
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'The final tax and bill total will appear on the saved receipt.',
+                style: AppTypography.bodySmall,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        const Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.info_outline_rounded,
+              size: 18,
+              color: AppColors.textSecondary,
+            ),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Check carefully. Saved receipts cannot be edited here.',
+                style: AppTypography.bodySmall,
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget _buildSaveBar() => Container(
+    decoration: const BoxDecoration(
+      color: AppColors.card,
+      border: Border(top: BorderSide(color: AppColors.border)),
+    ),
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+    child: SafeArea(
+      top: false,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1240),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_errorMessage != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: AppFormError(
+                      message: _errorMessage,
+                      padding: EdgeInsets.zero,
+                    ),
+                  ),
+                ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final summary = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${_lines.length} item${_lines.length == 1 ? '' : 's'} • Rs. ${formatMoneyAmount(_netEstimate)}',
+                        style: AppTypography.subtitle,
+                      ),
+                      const Text(
+                        'Before tax • Saving adds these goods to stock',
+                        style: AppTypography.bodySmall,
+                      ),
+                    ],
+                  );
+                  final save = BrandActionButton(
+                    label: 'Save received stock',
+                    icon: Icons.check_rounded,
+                    loading: _submitting || _addingLine,
+                    onPressed: _submit,
+                  );
+                  if (constraints.maxWidth < 650) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [summary, const SizedBox(height: 10), save],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: summary),
+                      const SizedBox(width: 24),
+                      SizedBox(width: 260, child: save),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
-class _ScanButton extends StatelessWidget {
-  const _ScanButton({required this.busy, required this.onPressed});
+class _ReceiveSection extends StatelessWidget {
+  const _ReceiveSection({
+    required this.number,
+    required this.title,
+    required this.subtitle,
+    required this.child,
+  });
+  final String number;
+  final String title;
+  final String subtitle;
+  final Widget child;
 
-  final bool busy;
-  final VoidCallback? onPressed;
+  @override
+  Widget build(BuildContext context) => SectionPanel(
+    child: Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.accent,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  number,
+                  style: AppTypography.subtitle.copyWith(
+                    color: AppColors.textInverse,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: AppTypography.title),
+                    const SizedBox(height: 4),
+                    Text(subtitle, style: AppTypography.bodySmall),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 22),
+          child,
+        ],
+      ),
+    ),
+  );
+}
+
+class _PaymentChoice extends StatelessWidget {
+  const _PaymentChoice({
+    required this.method,
+    required this.selected,
+    required this.onTap,
+  });
+  final PaymentMethod method;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Tooltip(
-      message: 'Scan a barcode',
+    final (icon, label) = switch (method) {
+      PaymentMethod.cash => (Icons.payments_outlined, 'Cash / नगद'),
+      PaymentMethod.card => (Icons.qr_code_rounded, 'Card / QR'),
+      PaymentMethod.bankTransfer => (
+        Icons.account_balance_outlined,
+        'Bank / wallet',
+      ),
+      PaymentMethod.credit => (Icons.schedule_rounded, 'Credit / उधारो'),
+    };
+    return Semantics(
+      selected: selected,
+      button: true,
       child: Material(
-        color: AppColors.primarySoft,
+        color: selected ? AppColors.primarySoft : AppColors.card,
         shape: RoundedRectangleBorder(
-          borderRadius: AppBorderRadius.radiusL,
-          side: BorderSide(color: AppColors.primary.withValues(alpha: 0.5)),
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: selected ? AppColors.primaryDeep : AppColors.border,
+            width: selected ? 1.5 : 1,
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: busy ? null : onPressed,
-          child: SizedBox(
-            width: 52,
-            height: 48,
-            child: busy
-                ? const Padding(
-                    padding: EdgeInsets.all(15),
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: AppColors.primaryDeep,
-                    ),
-                  )
-                : const Icon(
-                    Icons.qr_code_scanner_rounded,
-                    color: AppColors.primaryDeep,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(icon, size: 22),
+                    const Spacer(),
+                    if (selected)
+                      const Icon(
+                        Icons.check_circle,
+                        size: 18,
+                        color: AppColors.primaryDeep,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  label,
+                  style: AppTypography.bodySmall.copyWith(
+                    fontWeight: FontWeight.w600,
                   ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _EmptyLines extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.lg,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: AppBorderRadius.radiusL,
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(
-            Icons.qr_code_scanner_rounded,
-            size: 28,
-            color: AppColors.primaryDeep,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'Nothing added yet',
-            style: AppTypography.bodySmall.copyWith(
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Scan a barcode or search above. Each item arrives with its\n'
-            'usual pack and cost already filled in.',
-            textAlign: TextAlign.center,
-            style: AppTypography.caption,
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -644,95 +893,19 @@ class _EmptyLines extends StatelessWidget {
 
 class _TotalRow extends StatelessWidget {
   const _TotalRow({required this.label, required this.value});
-
   final String label;
   final String value;
-
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(child: Text(label, style: AppTypography.bodySmall)),
-        Text(value, style: AppTypography.priceSmall),
-      ],
-    );
-  }
-}
-
-/// Tax scheme and note — the parts only some bills need.
-class _MoreOptions extends StatelessWidget {
-  const _MoreOptions({
-    required this.taxScheme,
-    required this.remarkController,
-    required this.enabled,
-    required this.onTaxSchemeChanged,
-  });
-
-  final TaxScheme taxScheme;
-  final TextEditingController remarkController;
-  final bool enabled;
-  final ValueChanged<TaxScheme> onTaxSchemeChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: AppBorderRadius.radiusL,
-        border: Border.all(color: AppColors.border),
-      ),
-      child: ExpansionTile(
-        shape: const Border(),
-        collapsedShape: const Border(),
-        tilePadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-        title: Text(
-          'Tax scheme and note',
-          style: AppTypography.bodySmall.copyWith(
-            fontWeight: FontWeight.w600,
-            color: AppColors.textPrimary,
-          ),
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(child: Text(label, style: AppTypography.bodySmall)),
+      Flexible(
+        child: Text(
+          value,
+          style: AppTypography.priceSmall,
+          textAlign: TextAlign.end,
         ),
-        subtitle: Text(
-          'Only change these when this bill needs it.',
-          style: AppTypography.caption,
-        ),
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.md,
-              0,
-              AppSpacing.md,
-              AppSpacing.md,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AppDropdownField<TaxScheme>(
-                  label: 'Tax scheme',
-                  value: taxScheme,
-                  enabled: enabled,
-                  items: [
-                    for (final scheme in TaxScheme.values)
-                      DropdownMenuItem(
-                        value: scheme,
-                        child: Text(scheme.label),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) onTaxSchemeChanged(value);
-                  },
-                ),
-                const SizedBox(height: AppSpacing.smMd),
-                AppTextField.multiline(
-                  controller: remarkController,
-                  label: 'Note',
-                  enabled: enabled,
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
-    );
-  }
+    ],
+  );
 }

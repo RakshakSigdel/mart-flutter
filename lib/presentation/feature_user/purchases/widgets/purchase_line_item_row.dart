@@ -76,14 +76,13 @@ class _PurchaseLineItemRowState extends State<PurchaseLineItemRow> {
   );
 
   static String _trim(double value) =>
-      value % 1 == 0 ? value.toInt().toString() : value.toStringAsFixed(2);
+      value % 1 == 0 ? value.toInt().toString() : value.toString();
 
   @override
   void didUpdateWidget(PurchaseLineItemRow old) {
     super.didUpdateWidget(old);
     // The rate follows the pack when a different one is picked.
-    if (old.line.rate != widget.line.rate &&
-        double.tryParse(_rate.text.trim()) != widget.line.rate) {
+    if (old.line.unit?.id != widget.line.unit?.id) {
       _rate.text = formatMoneyAmount(widget.line.rate);
     }
   }
@@ -108,140 +107,183 @@ class _PurchaseLineItemRowState extends State<PurchaseLineItemRow> {
     );
   }
 
+  void _changeQuantity(double change) {
+    final current = double.tryParse(_quantity.text) ?? 0;
+    final next = current + change;
+    if (next <= 0) return;
+    _quantity.text = _trim(next);
+    _push();
+  }
+
   @override
   Widget build(BuildContext context) {
     final line = widget.line;
     final needsUnit = line.unit == null;
-
+    final quantity = _NumberField(
+      controller: _quantity,
+      label: 'Quantity / परिमाण',
+      enabled: widget.enabled,
+      onChanged: (_) => _push(),
+      validator: (value) {
+        final quantity = double.tryParse(value?.trim() ?? '');
+        return quantity == null || !quantity.isFinite || quantity <= 0
+            ? 'Enter a quantity above zero'
+            : null;
+      },
+    );
+    final cost = _NumberField(
+      controller: _rate,
+      label: 'Cost per ${line.unit?.unit.symbol ?? 'pack'} (Rs.)',
+      enabled: widget.enabled,
+      onChanged: (_) => _push(),
+      validator: (value) {
+        final rate = double.tryParse(value?.trim() ?? '');
+        return rate == null || !rate.isFinite || rate < 0
+            ? 'Enter a valid buying cost'
+            : null;
+      },
+    );
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.smMd),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: AppBorderRadius.radiusL,
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: needsUnit ? AppColors.warning : AppColors.border,
+          color: needsUnit ? AppColors.warning : AppColors.borderStrong,
         ),
       ),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.inventory_2_outlined, size: 22),
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      line.product.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.bodySmall.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
+                    Text(line.product.name, style: AppTypography.subtitle),
                     if (line.product.productCode?.isNotEmpty == true)
                       Text(
                         line.product.productCode!,
-                        style: AppTypography.caption,
+                        style: AppTypography.bodySmall,
                       ),
                   ],
                 ),
               ),
-              const SizedBox(width: AppSpacing.sm),
-              Text(
-                'Rs. ${formatMoneyAmount(line.lineTotal)}',
-                style: AppTypography.priceSmall.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
               IconButton(
-                icon: const Icon(Icons.close_rounded, size: 16),
-                color: AppColors.textMuted,
+                icon: const Icon(Icons.delete_outline_rounded, size: 22),
                 tooltip: 'Remove ${line.product.name}',
                 onPressed: widget.enabled ? widget.onRemove : null,
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(
-                  width: 30,
-                  height: 30,
-                ),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: 16),
           _UnitField(
             line: line,
             enabled: widget.enabled,
             onChanged: (unit) => _push(unit: unit),
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'Choose the unit shown on the supplier bill before entering quantity and cost.',
-              style: AppTypography.caption,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _NumberField(
-            controller: _quantity,
-            label:
-                'Quantity received${line.unit == null ? '' : ' (${line.unit!.unit.symbol})'}',
-            enabled: widget.enabled,
-            onChanged: (_) => _push(),
-            validator: (value) {
-              final quantity = double.tryParse(value?.trim() ?? '');
-              return quantity == null || !quantity.isFinite || quantity <= 0
-                  ? 'Enter a quantity greater than zero'
-                  : null;
+          const SizedBox(height: 16),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < 440) {
+                return Column(
+                  children: [quantity, const SizedBox(height: 14), cost],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: quantity),
+                  const SizedBox(width: 16),
+                  Expanded(child: cost),
+                ],
+              );
             },
           ),
-          const SizedBox(height: AppSpacing.md),
-          _NumberField(
-            controller: _rate,
-            label: 'Cost per ${line.unit?.unit.name ?? 'purchase unit'} (Rs.)',
-            enabled: widget.enabled,
-            onChanged: (_) => _push(),
-            validator: (value) {
-              final rate = double.tryParse(value?.trim() ?? '');
-              return rate == null || !rate.isFinite || rate < 0
-                  ? 'Enter a valid cost (zero or more)'
-                  : null;
-            },
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              '${_trim(line.quantity)} ${line.unit?.unit.symbol ?? 'units'} × Rs. ${formatMoneyAmount(line.rate)} = Rs. ${formatMoneyAmount(line.lineTotal)}',
-              style: AppTypography.subtitle,
-            ),
-          ),
-          if (needsUnit) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Row(
-              children: [
-                const Icon(
-                  Icons.info_outline_rounded,
-                  size: 15,
-                  color: AppColors.warning,
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              OutlinedButton(
+                onPressed: widget.enabled && line.quantity > 1
+                    ? () => _changeQuantity(-1)
+                    : null,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  padding: EdgeInsets.zero,
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Text(
-                    line.unitOptions.isEmpty
-                        ? 'This product has no purchase units set up yet.'
-                        : 'Choose the pack this arrived in.',
-                    style: AppTypography.caption.copyWith(
-                      color: AppColors.warning,
-                    ),
-                  ),
+                child: Semantics(
+                  label: 'Decrease quantity',
+                  child: const Icon(Icons.remove, size: 20),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: widget.enabled ? () => _changeQuantity(1) : null,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  padding: EdgeInsets.zero,
+                ),
+                child: Semantics(
+                  label: 'Increase quantity',
+                  child: const Icon(Icons.add, size: 20),
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text(
+                  'Or type the quantity above',
+                  style: AppTypography.bodySmall,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 16,
+              runSpacing: 8,
+              children: [
+                Text(
+                  '${_trim(line.quantity)} ${line.unit?.unit.symbol ?? 'packs'} × Rs. ${formatMoneyAmount(line.rate)}',
+                  style: AppTypography.bodySmall,
+                ),
+                Text(
+                  'Rs. ${formatMoneyAmount(line.lineTotal)}',
+                  style: AppTypography.subtitle,
                 ),
               ],
             ),
-          ],
+          ),
+          if (needsUnit)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                line.unitOptions.isEmpty
+                    ? 'No receiving pack is set up. Open this product in Products and add a purchase unit, then add it here again.'
+                    : 'Choose the pack shown on your supplier’s bill.',
+                style: AppTypography.bodySmall.copyWith(
+                  color: AppColors.primaryDeep,
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -271,7 +313,7 @@ class _NumberField extends StatelessWidget {
       enabled: enabled,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+        FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*$')),
       ],
       onChanged: onChanged,
       validator: validator,
@@ -294,7 +336,7 @@ class _UnitField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppDropdownField<ProductPurchaseUnitModel>(
-      label: 'Purchase unit / pack',
+      label: 'Received as / प्याक',
       value: line.unit,
       enabled: enabled && line.unitOptions.isNotEmpty,
       hint: line.unitOptions.isEmpty ? 'None set up' : 'Choose a pack',
