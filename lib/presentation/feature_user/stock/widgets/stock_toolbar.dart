@@ -85,7 +85,9 @@ class StockToolbar extends StatelessWidget {
               avatar: const Icon(Icons.warning_amber_rounded, size: 18),
               selected: lowOnly,
               selectedColor: AppColors.primarySoft,
-              onSelected: (_) => onLowOnlyChanged(true),
+              onSelected: searchController.text.trim().isEmpty
+                  ? (_) => onLowOnlyChanged(true)
+                  : null,
             ),
             if (searchController.text.isNotEmpty ||
                 categoryFilter != null ||

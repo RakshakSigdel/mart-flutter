@@ -28,7 +28,7 @@ class StockRemoteDataSource {
         queryParameters: {
           if (search != null && search.isNotEmpty) 'search': search,
           if (categoryId != null) 'categoryId': categoryId,
-          'lowOnly': lowOnly,
+          if (lowOnly) 'lowOnly': true,
           'page': page,
           'size': size,
         },
@@ -58,6 +58,16 @@ class StockRemoteDataSource {
       );
     } on DioException catch (e) {
       throw ApiException.fromDioException(e);
+    }
+  }
+
+  /// Stock may be missing for a product that exists in the catalog.
+  Future<StockLevelModel?> findByProductId(int productId) async {
+    try {
+      return await getByProductId(productId);
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
     }
   }
 

@@ -4,12 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/core.dart';
 import '../../../../core/network/api_exception.dart';
+import '../../../../data/models/models_user/inventory_products_model.dart';
 import '../../../../data/models/models_user/inventory_units_model.dart';
 import '../../../../data/models/models_user/stock_model.dart';
+import '../../../../providers/providers_user/inventory_products_provider.dart';
 import '../../../../providers/providers_user/inventory_units_provider.dart';
 import '../../../../providers/providers_user/stock_provider.dart';
 import '../../../feature_shared/auth/controller/auth_controller.dart';
-import '../controllers/stock_controller.dart';
 
 /// A dedicated workspace for correcting stock after a physical count. It is
 /// intentionally separate from [StockScreen], whose job is inspecting stock
@@ -28,7 +29,9 @@ class _StockAdjustmentsScreenState
   final _quantityController = TextEditingController();
   final _remarkController = TextEditingController();
 
-  StockLevelModel? _product;
+  ProductModel? _product;
+  AsyncValue<StockLevelModel?> _productStock = const AsyncData(null);
+  int _stockRequest = 0;
   InventoryUnitModel? _unit;
   List<InventoryUnitModel> _unitOptions = const [];
   StockMovementType _movementType = StockMovementType.adjustmentIn;
@@ -43,28 +46,43 @@ class _StockAdjustmentsScreenState
     super.dispose();
   }
 
-  Future<List<StockLevelModel>> _searchProducts(String query) async {
-    try {
-      final result = await ref
-          .read(stockRemoteDataSourceProvider)
-          .list(
-            search: query.trim().isEmpty ? null : query.trim(),
-            page: 1,
-            size: 20,
-          );
-      return result.content;
-    } on ApiException {
-      return const [];
+  Future<List<ProductModel>> _searchProducts(
+    String query,
+    int page,
+    int size,
+  ) async {
+    final result = await ref
+        .read(inventoryProductsRemoteDataSourceProvider)
+        .list(
+          search: query.trim(),
+          page: page + 1,
+          size: size,
+          sortBy: 'id',
+          sortDirection: 'DESC',
+        );
+    return result.content;
+  }
+
+  Future<void> _loadProductStock(int productId) async {
+    final request = ++_stockRequest;
+    setState(() => _productStock = const AsyncLoading());
+    final result = await AsyncValue.guard(
+      () => ref.read(stockRemoteDataSourceProvider).findByProductId(productId),
+    );
+    if (mounted && request == _stockRequest) {
+      setState(() => _productStock = result);
     }
   }
 
-  Future<void> _selectProduct(StockLevelModel? product) async {
+  Future<void> _selectProduct(ProductModel? product) async {
     setState(() {
       _product = product;
       _unit = null;
       _errorMessage = null;
     });
-    if (product == null || _unitOptions.isNotEmpty) return;
+    if (product == null) return;
+    _loadProductStock(product.id);
+    if (_loadingUnits || _unitOptions.isNotEmpty) return;
 
     setState(() => _loadingUnits = true);
     try {
@@ -106,7 +124,7 @@ class _StockAdjustmentsScreenState
           .read(stockRemoteDataSourceProvider)
           .adjust(
             RecordStockMovementRequest.adjustment(
-              productId: product.productId,
+              productId: product.id,
               quantity: quantity,
               unitId: unit.id,
               movementType: _movementType,
@@ -115,14 +133,11 @@ class _StockAdjustmentsScreenState
                   : _remarkController.text.trim(),
             ),
           );
-      await ref.read(stockControllerProvider.notifier).refresh();
       if (!mounted) return;
+      _loadProductStock(product.id);
       _quantityController.clear();
       _remarkController.clear();
-      AppSnackBar.success(
-        context,
-        'Stock adjusted for ${product.productName}.',
-      );
+      AppSnackBar.success(context, 'Stock adjusted for ${product.name}.');
     } on ApiException catch (e) {
       if (e.type == ApiFailureType.unauthorized) {
         await ref.read(authControllerProvider.notifier).logout();
@@ -157,14 +172,14 @@ class _StockAdjustmentsScreenState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    AppSearchableDropdownField<StockLevelModel>(
+                    AppSearchableDropdownField<ProductModel>(
                       label: 'Product',
                       selectedItem: _product,
-                      asyncItems: _searchProducts,
+                      pagedAsyncItems: _searchProducts,
                       itemLabel: (item) => item.productCode == null
-                          ? item.productName
-                          : '${item.productName} (${item.productCode})',
-                      hint: 'Search a stocked product',
+                          ? item.name
+                          : '${item.name} (${item.productCode})',
+                      hint: 'Search by product name or code',
                       onChanged: (value) {
                         if (!_submitting) _selectProduct(value);
                       },
@@ -174,8 +189,18 @@ class _StockAdjustmentsScreenState
                     if (_product != null) ...[
                       const SizedBox(height: AppSpacing.sm),
                       Text(
-                        'Current on hand: ${formatStockQuantity(_product!.quantity)}'
-                        '${_product!.baseUnitSymbol == null ? '' : ' ${_product!.baseUnitSymbol}'}',
+                        _productStock.when(
+                          data: (stock) {
+                            final symbol = stock?.baseUnitSymbol;
+                            final quantity = formatStockQuantity(
+                              stock?.quantity ?? 0,
+                            );
+                            return 'Current on hand: $quantity${symbol == null ? '' : ' $symbol'}';
+                          },
+                          loading: () => 'Loading current stock balance…',
+                          error: (_, _) =>
+                              'Could not load the current stock balance.',
+                        ),
                         style: AppTypography.bodySmall.copyWith(
                           color: AppColors.textMuted,
                         ),

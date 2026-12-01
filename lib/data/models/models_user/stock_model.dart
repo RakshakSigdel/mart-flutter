@@ -55,6 +55,25 @@ class StockLevelModel {
     this.updatedAt,
   });
 
+  const StockLevelModel.noStock({
+    required int productId,
+    required String productName,
+    String? productCode,
+    String? categoryName,
+    String? baseUnitName,
+    String? baseUnitSymbol,
+  }) : this(
+         productId: productId,
+         productName: productName,
+         productCode: productCode,
+         categoryName: categoryName,
+         baseUnitName: baseUnitName,
+         baseUnitSymbol: baseUnitSymbol,
+         quantity: 0,
+         reorderLevel: 0,
+         status: StockStatus.outOfStock,
+       );
+
   final int productId;
   final String productName;
   final String? productCode;
