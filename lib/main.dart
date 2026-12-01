@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,7 +31,7 @@ class MartApp extends ConsumerWidget {
     final router = ref.watch(routerProvider);
 
     return MaterialApp.router(
-      title: 'Mart Management System',
+      title: kIsWeb ? 'POS management' : 'Mart Management System',
       debugShowCheckedModeBanner: false,
 
       // ─── Theme ────────────────────────────────────────────────────────

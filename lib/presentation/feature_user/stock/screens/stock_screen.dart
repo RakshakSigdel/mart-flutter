@@ -33,6 +33,20 @@ class StockScreen extends ConsumerStatefulWidget {
 class _StockScreenState extends ConsumerState<StockScreen> {
   final _searchController = TextEditingController();
   final _searchDebouncer = Debouncer();
+  bool _wasActive = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The shell keeps its branches mounted and enables tickers on the active one.
+    final isActive = TickerMode.valuesOf(context).enabled;
+    if (isActive && !_wasActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _wasActive) _controller.refreshOverviewAndStock();
+      });
+    }
+    _wasActive = isActive;
+  }
 
   @override
   void dispose() {
@@ -227,7 +241,7 @@ class _StockScreenState extends ConsumerState<StockScreen> {
             ? 'No products need ordering within your current filters.'
             : hasFilters
             ? 'Try a different search or clear your filters.'
-            : 'Stock levels appear here once a product has been purchased or sold.',
+            : 'Add a product to view its stock and reorder level here.',
         actionLabel: hasFilters ? 'Clear filters' : null,
         onAction: hasFilters ? _clearFilters : null,
       );

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/core.dart';
 import '../../../../core/network/api_exception.dart';
@@ -36,6 +37,7 @@ class PosScreen extends ConsumerStatefulWidget {
 
 class PosScreenState extends ConsumerState<PosScreen> {
   int _step = 0;
+  bool _estimateOpen = false;
 
   // -- Cart state ------------------------------------------------------------
   final List<PosCartItem> _cart = [];
@@ -76,6 +78,11 @@ class PosScreenState extends ConsumerState<PosScreen> {
   // -- Barcode detection logic -----------------------------------------------
 
   bool _handleKeyEvent(KeyEvent event) {
+    if (_estimateOpen || ModalRoute.of(context)?.isCurrent == false) {
+      _barcodeBuffer.clear();
+      _barcodeTimer?.cancel();
+      return false;
+    }
     // Only act on key-down events; ignore ups and repeats for barcode.
     if (event is! KeyDownEvent) return false;
 
@@ -210,6 +217,17 @@ class PosScreenState extends ConsumerState<PosScreen> {
 
   // -- Step navigation -------------------------------------------------------
 
+  Future<void> _openEstimatedBill() async {
+    _barcodeBuffer.clear();
+    _barcodeTimer?.cancel();
+    setState(() => _estimateOpen = true);
+    try {
+      await context.push(Routes.estimatedBillNew);
+    } finally {
+      if (mounted) setState(() => _estimateOpen = false);
+    }
+  }
+
   void _goToPayment() {
     if (_cart.isEmpty) {
       AppSnackBar.error(context, 'Add at least one product before paying.');
@@ -231,30 +249,49 @@ class PosScreenState extends ConsumerState<PosScreen> {
   Widget build(BuildContext context) {
     return Stack(
       children: [
-        IndexedStack(
-          index: _step,
+        Column(
           children: [
-            PosProductSelection(
-              active: _step == 0,
-              hasPendingBarcode: () => _barcodeBuffer.isNotEmpty,
-              cart: _cart,
-              selectedCartIndex: _selectedCartIndex,
-              onCartRowSelected: _selectCartRow,
-              onCartItemUpdated: _updateCartItem,
-              onCartItemRemoved: _removeCartItem,
-              onAddUnitToCart: _addUnitToCart,
-              onProceedToPayment: _goToPayment,
-            ),
-            PosPaymentStep(
-              cart: _cart,
-              onBack: () => setState(() => _step = 0),
-              onBillSaved: _onBillSaved,
-              active: _step == 1,
-            ),
-            PosPrintStep(
-              sale: _createdSale,
-              onNewBill: _clearCart,
-              active: _step == 2,
+            if (_step == 0)
+              Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: AppButton(
+                    label: 'Create estimated bill',
+                    leading: const Icon(Icons.description_outlined),
+                    variant: AppButtonVariant.secondary,
+                    onPressed: _openEstimatedBill,
+                  ),
+                ),
+              ),
+            Expanded(
+              child: IndexedStack(
+                index: _step,
+                children: [
+                  PosProductSelection(
+                    active: _step == 0 && !_estimateOpen,
+                    hasPendingBarcode: () => _barcodeBuffer.isNotEmpty,
+                    cart: _cart,
+                    selectedCartIndex: _selectedCartIndex,
+                    onCartRowSelected: _selectCartRow,
+                    onCartItemUpdated: _updateCartItem,
+                    onCartItemRemoved: _removeCartItem,
+                    onAddUnitToCart: _addUnitToCart,
+                    onProceedToPayment: _goToPayment,
+                  ),
+                  PosPaymentStep(
+                    cart: _cart,
+                    onBack: () => setState(() => _step = 0),
+                    onBillSaved: _onBillSaved,
+                    active: _step == 1,
+                  ),
+                  PosPrintStep(
+                    sale: _createdSale,
+                    onNewBill: _clearCart,
+                    active: _step == 2,
+                  ),
+                ],
+              ),
             ),
           ],
         ),
