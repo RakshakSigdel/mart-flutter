@@ -4,13 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/core/network/dio_client.dart';
-import '../lib/core/widgets/app_searchable_dropdown.dart';
-import '../lib/data/models/models_user/inventory_units_model.dart';
 import '../lib/presentation/feature_user/stock/screens/stock_adjustments_screen.dart';
 import '../lib/presentation/feature_user/stock/screens/stock_screen.dart';
 
-const _newProduct = {'id': 2, 'name': 'New product', 'productCode': 'NEW-01'};
-const _existingProduct = {'id': 1, 'name': 'Existing product'};
+const _newStock = {
+  'productId': 2,
+  'productName': 'New product',
+  'productCode': 'NEW-01',
+  'quantity': 0,
+  'reorderLevel': 0,
+  'status': 'OUT_OF_STOCK',
+  'baseUnitSymbol': 'pc',
+};
 const _existingStock = {
   'productId': 1,
   'productName': 'Existing product',
@@ -18,18 +23,13 @@ const _existingStock = {
   'reorderLevel': 2,
   'status': 'IN_STOCK',
 };
-const _unit = InventoryUnitModel(
-  id: 3,
-  name: 'Piece',
-  symbol: 'pc',
-  referenceUnit: false,
-  systemDefined: false,
-);
 
 class _StockApi {
+  _StockApi({this.catalogForbidden = false});
+
+  final bool catalogForbidden;
   final requests = <RequestOptions>[];
   bool hasNewProduct = true;
-  num? adjustedQuantity;
 
   Dio createClient() {
     final dio = Dio();
@@ -45,55 +45,66 @@ class _StockApi {
             statusCode: status,
             data: {'success': status == 200, 'data': data},
           );
+          void denyAccess() => handler.reject(
+            DioException.badResponse(
+              statusCode: 403,
+              requestOptions: request,
+              response: response(null, 403),
+            ),
+          );
           switch (request.path) {
             case '/inventory/products':
-              final search = request.queryParameters['search'];
-              final products = [
-                if (hasNewProduct) _newProduct,
-                if (search == null) _existingProduct,
-              ];
-              handler.resolve(response(_page(products)));
+              if (catalogForbidden) {
+                denyAccess();
+              } else {
+                final search = request.queryParameters['search'];
+                handler.resolve(
+                  response(
+                    _page([
+                      if (hasNewProduct &&
+                          (search == null || search == 'NEW-01'))
+                        {
+                          'id': 2,
+                          'name': 'New product',
+                          'productCode': 'NEW-01',
+                        },
+                      if (search == null) {'id': 1, 'name': 'Existing product'},
+                    ]),
+                  ),
+                );
+              }
             case '/stock/products/1':
               handler.resolve(response(_existingStock));
             case '/stock/products/2':
-              if (adjustedQuantity == null) {
-                handler.reject(
-                  DioException.badResponse(
-                    statusCode: 404,
-                    requestOptions: request,
-                    response: response(null, 404),
-                  ),
-                );
-              } else {
-                handler.resolve(
-                  response({
-                    'productId': 2,
-                    'productName': 'New product',
-                    'quantity': adjustedQuantity,
-                    'baseUnitSymbol': 'pc',
-                  }),
-                );
-              }
+              handler.resolve(response(_newStock));
             case '/stock/adjustments':
               final body = request.data as Map<String, dynamic>;
               expect(body['productId'], 2);
-              expect(body['unitId'], _unit.id);
-              adjustedQuantity = body['quantity'] as num;
-              handler.resolve(response({'balanceAfter': adjustedQuantity}));
+              expect(body.containsKey('unitId'), isFalse);
+              expect(body['quantity'], 5);
+              handler.resolve(response({'balanceAfter': 5}));
             case '/stock':
-              handler.resolve(response(_page([])));
+              final search = request.queryParameters['search'];
+              final lowOnly = request.queryParameters['lowOnly'] == true;
+              handler.resolve(
+                response(
+                  _page([
+                    if (!lowOnly && (search == null || search == 'Existing'))
+                      _existingStock,
+                  ]),
+                ),
+              );
             case '/stock/overview':
               handler.resolve(
                 response({'trackedProducts': 1, 'needingAttention': 0}),
               );
             case '/inventory/units/selection':
-              handler.resolve(
-                response([
-                  {'id': _unit.id, 'name': _unit.name, 'symbol': _unit.symbol},
-                ]),
-              );
             case '/inventory/categories/selection':
-              handler.resolve(response([]));
+              if (catalogForbidden) {
+                denyAccess();
+              } else {
+                handler.resolve(response([]));
+              }
             default:
               fail('Unexpected request ${request.path}');
           }
@@ -146,13 +157,8 @@ void main() {
       final option = find.text('New product (NEW-01)');
       await tester.tapAt(tester.getTopLeft(option) + const Offset(6, 12));
       await tester.pumpAndSettle();
-      expect(find.text('Current on hand: 0'), findsOneWidget);
-
-      tester
-          .widget<AppSearchableDropdownField<InventoryUnitModel>>(
-            find.byType(AppSearchableDropdownField<InventoryUnitModel>),
-          )
-          .onChanged(_unit);
+      expect(find.text('Current on hand: 0 pc'), findsOneWidget);
+      expect(find.text('Use product base unit (pc)'), findsOneWidget);
       await tester.enterText(find.widgetWithText(TextFormField, 'e.g. 5'), '5');
       final save = find.text('Save adjustment');
       await tester.ensureVisible(save);
@@ -160,6 +166,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Current on hand: 5 pc'), findsOneWidget);
       expect(api.requests.first.queryParameters['page'], 1);
+      expect(api.requests.first.path, '/inventory/products');
       expect(
         api.requests.any(
           (request) => request.queryParameters['search'] == 'NEW-01',
@@ -201,6 +208,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('New product'), findsOneWidget);
     expect(find.text('Existing product'), findsOneWidget);
+    expect(api.requests.where((request) => request.path == '/stock'), isEmpty);
 
     await tester.tap(find.text('Needs ordering'));
     await tester.pumpAndSettle();
@@ -216,5 +224,35 @@ void main() {
     );
     expect(search.path, '/inventory/products');
     expect(search.queryParameters.containsKey('lowOnly'), isFalse);
+  });
+
+  testWidgets('a Store Keeper can still find existing stock in both screens', (
+    tester,
+  ) async {
+    final api = _StockApi(catalogForbidden: true);
+    await _mount(tester, api, const StockScreen());
+    expect(find.text('Existing product'), findsOneWidget);
+    expect(find.text('New product'), findsNothing);
+
+    await _mount(tester, api, const StockAdjustmentsScreen());
+    await tester.tap(find.text('Search by product name or code'));
+    await tester.pumpAndSettle();
+    expect(find.text('Existing product'), findsOneWidget);
+    final searchField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField && widget.decoration?.hintText == 'Search...',
+    );
+    await tester.enterText(searchField, 'Existing');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Existing product'), findsOneWidget);
+    expect(
+      api.requests.any(
+        (request) =>
+            request.path == '/stock' &&
+            request.queryParameters['search'] == 'Existing',
+      ),
+      isTrue,
+    );
   });
 }

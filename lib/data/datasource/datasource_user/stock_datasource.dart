@@ -61,16 +61,6 @@ class StockRemoteDataSource {
     }
   }
 
-  /// Stock may be missing for a product that exists in the catalog.
-  Future<StockLevelModel?> findByProductId(int productId) async {
-    try {
-      return await getByProductId(productId);
-    } on ApiException catch (e) {
-      if (e.statusCode == 404) return null;
-      rethrow;
-    }
-  }
-
   Future<StockOverviewModel> overview() async {
     try {
       final response = await _dio.get<Map<String, dynamic>>('/stock/overview');

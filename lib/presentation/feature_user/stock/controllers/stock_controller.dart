@@ -4,6 +4,7 @@ import '../../../../core/network/api_exception.dart';
 import '../../../../data/datasource/datasource_user/stock_datasource.dart';
 import '../../../../data/models/models_shared/page_response.dart';
 import '../../../../data/models/models_user/inventory_categories_model.dart';
+import '../../../../data/models/models_user/inventory_products_model.dart';
 import '../../../../data/models/models_user/stock_model.dart';
 import '../../../../providers/providers_user/inventory_categories_provider.dart';
 import '../../../../providers/providers_user/inventory_products_provider.dart';
@@ -240,29 +241,34 @@ class StockController extends Notifier<StockState> {
     required int page,
     required int size,
   }) async {
-    // Page the catalog so products without stock records are still visible.
     final stock = _dataSource;
-    final products = await ref
-        .read(inventoryProductsRemoteDataSourceProvider)
-        .list(
-          search: search,
-          categoryId: categoryId,
-          page: page,
-          size: size,
-          sortBy: 'id',
-          sortDirection: 'DESC',
-        );
+    final PageResponse<ProductModel> products;
+    try {
+      products = await ref
+          .read(inventoryProductsRemoteDataSourceProvider)
+          .list(
+            search: search,
+            categoryId: categoryId,
+            page: page,
+            size: size,
+            sortBy: 'id',
+            sortDirection: 'desc',
+          );
+    } on ApiException catch (e) {
+      if (e.statusCode != 403) rethrow;
+      // Roles without catalog access can still see their existing stock rows.
+      return stock.list(
+        search: search,
+        categoryId: categoryId,
+        page: page,
+        size: size,
+      );
+    }
+
+    // The per-product endpoint supplies the base unit and a zero balance
+    // even when the product has no persisted stock row.
     final levels = await Future.wait(
-      products.content.map(
-        (product) async =>
-            await stock.findByProductId(product.id) ??
-            StockLevelModel.noStock(
-              productId: product.id,
-              productName: product.name,
-              productCode: product.productCode,
-              categoryName: product.categoryName,
-            ),
-      ),
+      products.content.map((product) => stock.getByProductId(product.id)),
     );
     return PageResponse(
       content: levels,

@@ -5,7 +5,6 @@ import '../../../../core/utils/paged_sub_list.dart';
 import '../../../../data/datasource/datasource_user/stock_datasource.dart';
 import '../../../../data/models/models_user/inventory_units_model.dart';
 import '../../../../data/models/models_user/stock_model.dart';
-import '../../../../providers/providers_user/inventory_products_provider.dart';
 import '../../../../providers/providers_user/inventory_units_provider.dart';
 import '../../../../providers/providers_user/stock_provider.dart';
 import '../../../feature_shared/auth/controller/auth_controller.dart';
@@ -98,9 +97,7 @@ class StockDetailController extends Notifier<StockDetailState> {
   Future<void> refresh() async {
     state = state.copyWith(isLoading: true, error: null);
     try {
-      final level =
-          await _dataSource.findByProductId(productId) ??
-          await _loadProductWithoutStock();
+      final level = await _dataSource.getByProductId(productId);
       state = state.copyWith(isLoading: false, level: level);
     } on ApiException catch (e) {
       await _handleUnauthorized(e);
@@ -111,20 +108,6 @@ class StockDetailController extends Notifier<StockDetailState> {
         error: 'Something went wrong. Please try again.',
       );
     }
-  }
-
-  Future<StockLevelModel> _loadProductWithoutStock() async {
-    final product = await ref
-        .read(inventoryProductsRemoteDataSourceProvider)
-        .getById(productId);
-    return StockLevelModel.noStock(
-      productId: product.id,
-      productName: product.name,
-      productCode: product.productCode,
-      categoryName: product.categoryName,
-      baseUnitName: product.baseUnit?.name,
-      baseUnitSymbol: product.baseUnit?.symbol,
-    );
   }
 
   Future<void> loadMovements({required int page}) async {
