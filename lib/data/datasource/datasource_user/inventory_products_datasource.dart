@@ -327,7 +327,7 @@ class InventoryProductsRemoteDataSource {
   Future<ProductSellingUnitModel> getByBarcode(String barcode) async {
     try {
       final response = await _dio.get<Map<String, dynamic>>(
-        '/inventory/products/by-barcode/$barcode',
+        '/inventory/products/by-barcode/${Uri.encodeComponent(barcode)}',
       );
       return _unwrap(
         response.data,

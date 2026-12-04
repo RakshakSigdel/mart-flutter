@@ -10,6 +10,7 @@ import '../../../../providers/providers_user/inventory_products_provider.dart';
 import '../../../../providers/providers_user/inventory_units_provider.dart';
 import '../../../../providers/providers_user/stock_provider.dart';
 import '../../../feature_shared/auth/controller/auth_controller.dart';
+import '../../inventory_products/widgets/barcode_scanner_screen.dart';
 
 typedef _ProductOption = ({int id, String name, String? code});
 
@@ -39,6 +40,7 @@ class _StockAdjustmentsScreenState
   StockMovementType _movementType = StockMovementType.adjustmentIn;
   bool _loadingUnits = false;
   bool _submitting = false;
+  bool _lookingUpBarcode = false;
   String? _errorMessage;
 
   @override
@@ -64,10 +66,21 @@ class _StockAdjustmentsScreenState
             sortBy: 'id',
             sortDirection: 'desc',
           );
-      return [
+      final options = [
         for (final item in result.content)
           (id: item.id, name: item.name, code: item.productCode),
       ];
+      if (page == 0 && query.trim().isNotEmpty) {
+        try {
+          final match = await _lookupBarcode(query);
+          if (match != null && !options.any((item) => item.id == match.id)) {
+            options.insert(0, match);
+          }
+        } on ApiException catch (e) {
+          if (e.statusCode != 404 && e.statusCode != 403) rethrow;
+        }
+      }
+      return options;
     } on ApiException catch (e) {
       if (e.statusCode != 403) rethrow;
       final result = await stock.list(
@@ -79,6 +92,39 @@ class _StockAdjustmentsScreenState
         for (final item in result.content)
           (id: item.productId, name: item.productName, code: item.productCode),
       ];
+    }
+  }
+
+  Future<_ProductOption?> _lookupBarcode(String barcode) async {
+    final unit = await ref
+        .read(inventoryProductsRemoteDataSourceProvider)
+        .getByBarcode(barcode.trim());
+    final id = unit.productId;
+    final name = unit.productName;
+    if (id == null || name == null || name.isEmpty) return null;
+    return (id: id, name: name, code: null);
+  }
+
+  Future<void> _scanBarcode() async {
+    final barcode = await showBarcodeScannerSheet(context);
+    if (barcode == null || barcode.trim().isEmpty || !mounted) return;
+    setState(() => _lookingUpBarcode = true);
+    try {
+      final product = await _lookupBarcode(barcode);
+      if (!mounted) return;
+      if (product == null) {
+        setState(() => _errorMessage = 'No product found for this barcode.');
+      } else {
+        await _selectProduct(product);
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() => _errorMessage = e.statusCode == 404
+            ? 'No product found for this barcode.'
+            : e.message);
+      }
+    } finally {
+      if (mounted) setState(() => _lookingUpBarcode = false);
     }
   }
 
@@ -201,12 +247,23 @@ class _StockAdjustmentsScreenState
                         itemLabel: (item) => item.code == null
                             ? item.name
                             : '${item.name} (${item.code})',
-                        hint: 'Search by product name or code',
+                        hint: 'Search by product name, code or barcode',
+                        searchHint: 'Type or scan a name, code or barcode',
                         onChanged: (value) {
                           if (!_submitting) _selectProduct(value);
                         },
                         validator: (value) =>
                             value == null ? 'Product is required.' : null,
+                      ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: OutlinedButton.icon(
+                          onPressed: _submitting || _lookingUpBarcode
+                              ? null
+                              : _scanBarcode,
+                          icon: const Icon(Icons.qr_code_scanner_rounded),
+                          label: const Text('Scan barcode'),
+                        ),
                       ),
                       if (product != null) ...[
                         const SizedBox(height: AppSpacing.sm),
