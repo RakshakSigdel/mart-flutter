@@ -7,8 +7,10 @@ import '../../../../core/network/api_exception.dart';
 import '../../../../data/models/models_user/inventory_units_model.dart';
 import '../../../../data/models/models_user/stock_model.dart';
 import '../../../../providers/providers_user/inventory_units_provider.dart';
+import '../../../../providers/providers_user/inventory_products_provider.dart';
 import '../../../../providers/providers_user/stock_provider.dart';
 import '../../../feature_shared/auth/controller/auth_controller.dart';
+import '../../inventory_products/widgets/barcode_scanner_screen.dart';
 import '../controllers/stock_controller.dart';
 
 /// A dedicated workspace for correcting stock after a physical count. It is
@@ -34,6 +36,7 @@ class _StockAdjustmentsScreenState
   StockMovementType _movementType = StockMovementType.adjustmentIn;
   bool _loadingUnits = false;
   bool _submitting = false;
+  bool _lookingUpBarcode = false;
   String? _errorMessage;
 
   @override
@@ -52,9 +55,53 @@ class _StockAdjustmentsScreenState
             page: 1,
             size: 20,
           );
-      return result.content;
+      final products = [...result.content];
+      if (query.trim().isNotEmpty) {
+        try {
+          final match = await _findBarcode(query);
+          if (match != null &&
+              !products.any((item) => item.productId == match.productId)) {
+            products.insert(0, match);
+          }
+        } on ApiException catch (e) {
+          if (e.statusCode != 404 && e.statusCode != 403) rethrow;
+        }
+      }
+      return products;
     } on ApiException {
       return const [];
+    }
+  }
+
+  Future<StockLevelModel?> _findBarcode(String barcode) async {
+    final unit = await ref
+        .read(inventoryProductsRemoteDataSourceProvider)
+        .getByBarcode(barcode.trim());
+    final productId = unit.productId;
+    if (productId == null) return null;
+    return ref.read(stockRemoteDataSourceProvider).getByProductId(productId);
+  }
+
+  Future<void> _scanBarcode() async {
+    final barcode = await showBarcodeScannerSheet(context);
+    if (!mounted || barcode == null || barcode.trim().isEmpty) return;
+    setState(() => _lookingUpBarcode = true);
+    try {
+      final product = await _findBarcode(barcode);
+      if (!mounted) return;
+      if (product == null) {
+        setState(() => _errorMessage = 'No product found for this barcode.');
+      } else {
+        await _selectProduct(product);
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() => _errorMessage = e.statusCode == 404
+            ? 'No product found for this barcode.'
+            : e.message);
+      }
+    } finally {
+      if (mounted) setState(() => _lookingUpBarcode = false);
     }
   }
 
@@ -164,7 +211,13 @@ class _StockAdjustmentsScreenState
                       itemLabel: (item) => item.productCode == null
                           ? item.productName
                           : '${item.productName} (${item.productCode})',
-                      hint: 'Search a stocked product',
+                      hint: 'Search name, code or barcode',
+                      searchHint: 'Type or scan a barcode',
+                      actionIcon: Icons.qr_code_scanner_rounded,
+                      actionTooltip: 'Scan barcode',
+                      onActionPressed: _submitting || _lookingUpBarcode
+                          ? null
+                          : _scanBarcode,
                       onChanged: (value) {
                         if (!_submitting) _selectProduct(value);
                       },
