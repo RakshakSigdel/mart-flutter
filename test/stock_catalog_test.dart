@@ -53,6 +53,14 @@ class _StockApi {
             ),
           );
           switch (request.path) {
+            case '/inventory/products/by-barcode/123456':
+              handler.resolve(response({
+                'id': 7,
+                'productId': 2,
+                'productName': 'New product',
+                'barcode': '123456',
+                'unit': <String, dynamic>{},
+              }));
             case '/inventory/products':
               if (catalogForbidden) {
                 denyAccess();
@@ -106,6 +114,14 @@ class _StockApi {
                 handler.resolve(response([]));
               }
             default:
+              if (request.path.startsWith('/inventory/products/by-barcode/')) {
+                handler.reject(DioException.badResponse(
+                  statusCode: 404,
+                  requestOptions: request,
+                  response: response(null, 404),
+                ));
+                return;
+              }
               fail('Unexpected request ${request.path}');
           }
         },
@@ -141,14 +157,14 @@ void main() {
       final api = _StockApi();
       await _mount(tester, api, const StockAdjustmentsScreen());
 
-      await tester.tap(find.text('Search by product name or code'));
+      await tester.tap(find.text('Search by product name, code or barcode'));
       await tester.pumpAndSettle();
       expect(find.text('New product (NEW-01)'), findsOneWidget);
       expect(find.text('Existing product'), findsOneWidget);
 
       final searchField = find.byWidgetPredicate(
         (widget) =>
-            widget is TextField && widget.decoration?.hintText == 'Search...',
+            widget is TextField && widget.decoration?.hintText == 'Type or scan a name, code or barcode',
       );
       await tester.enterText(searchField, 'NEW-01');
       await tester.pump(const Duration(seconds: 1));
@@ -181,6 +197,26 @@ void main() {
       );
     },
   );
+
+  testWidgets('stock corrections find and adjust a product by barcode', (tester) async {
+    final api = _StockApi();
+    await _mount(tester, api, const StockAdjustmentsScreen());
+    await tester.tap(find.text('Search by product name, code or barcode'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byWidgetPredicate((widget) =>
+        widget is TextField && widget.decoration?.hintText == 'Type or scan a name, code or barcode'), '123456');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New product').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Current on hand: 0 pc'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextFormField, 'e.g. 5'), '5');
+    final save = find.text('Save adjustment');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('Current on hand: 5 pc'), findsOneWidget);
+  });
 
   testWidgets('stock reordering reloads new products and searches all stock', (
     tester,
