@@ -49,6 +49,7 @@ void main() {
       ),
     ];
     var paid = false;
+    var scans = 0;
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -75,6 +76,7 @@ void main() {
                       setState(() => cart.removeAt(index)),
                   onAddUnitToCart: (_) {},
                   onProceedToPayment: () => paid = true,
+                  onScanBarcode: () => scans++,
                 );
               },
             ),
@@ -122,6 +124,10 @@ void main() {
     expect(find.text('Next product'), findsNothing);
     expect(find.text('Ready to scan'), findsOneWidget);
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'pos-cart');
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Scan barcode'));
+    expect(scans, 1);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

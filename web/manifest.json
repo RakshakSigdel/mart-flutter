@@ -1,6 +1,6 @@
 {
-    "name": "mart_flutter",
-    "short_name": "mart_flutter",
+    "name": "POS management",
+    "short_name": "POS management",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

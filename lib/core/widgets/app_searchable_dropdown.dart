@@ -161,6 +161,7 @@ class AppSearchableDropdownField<T> extends StatelessWidget {
               popupProps: PopupProps.menu(
                 showSearchBox: true,
                 disabledItemFn: itemDisabled,
+                disableFilter: pagedAsyncItems != null,
                 // Enable infinite scroll only when pagedAsyncItems is provided
                 infiniteScrollProps: pagedAsyncItems != null
                     ? InfiniteScrollProps(loadProps: LoadProps(take: pageSize))

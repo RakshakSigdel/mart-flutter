@@ -18,7 +18,7 @@ String formatStockQuantity(double value) {
 /// exactly what `/stock` and `/stock/products/{id}` send for `status`.
 enum StockStatus {
   inStock('IN_STOCK'),
-  lowStock('LOW_STOCK'),
+  lowStock('LOW'),
   outOfStock('OUT_OF_STOCK');
 
   const StockStatus(this.apiValue);
@@ -26,6 +26,7 @@ enum StockStatus {
   final String apiValue;
 
   static StockStatus? fromApiValue(String? value) {
+    if (value == 'LOW_STOCK') return StockStatus.lowStock;
     for (final status in values) {
       if (status.apiValue == value) return status;
     }
@@ -250,7 +251,7 @@ class RecordStockMovementRequest {
   RecordStockMovementRequest.adjustment({
     required int productId,
     required double quantity,
-    required int unitId,
+    int? unitId,
     required StockMovementType movementType,
     String? remark,
   }) : this(
@@ -263,14 +264,14 @@ class RecordStockMovementRequest {
 
   final int productId;
   final double quantity;
-  final int unitId;
+  final int? unitId;
   final StockMovementType movementType;
   final String? remark;
 
   Map<String, dynamic> toJson() => {
     'productId': productId,
     'quantity': quantity,
-    'unitId': unitId,
+    if (unitId != null) 'unitId': unitId,
     'movementType': movementType.apiValue,
     if (remark != null && remark!.isNotEmpty) 'remark': remark,
   };

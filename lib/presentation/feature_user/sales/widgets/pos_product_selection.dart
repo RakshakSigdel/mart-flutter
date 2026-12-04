@@ -33,6 +33,7 @@ class PosProductSelection extends ConsumerStatefulWidget {
     required this.onProceedToPayment,
     this.active = true,
     this.hasPendingBarcode,
+    this.onScanBarcode,
   });
 
   final List<PosCartItem> cart;
@@ -47,6 +48,7 @@ class PosProductSelection extends ConsumerStatefulWidget {
   final VoidCallback onProceedToPayment;
   final bool active;
   final bool Function()? hasPendingBarcode;
+  final VoidCallback? onScanBarcode;
 
   @override
   ConsumerState<PosProductSelection> createState() =>
@@ -432,6 +434,13 @@ class _PosProductSelectionState extends ConsumerState<PosProductSelection> {
                 gridLoading: _gridLoading,
                 compact: compact,
                 onProductTapped: _onProductTileTapped,
+                onScanBarcode: widget.onScanBarcode == null
+                    ? null
+                    : () {
+                        _closeSearchOverlay();
+                        _searchFocus.unfocus();
+                        widget.onScanBarcode!();
+                      },
               );
 
               if (isWide) {
@@ -1152,6 +1161,7 @@ class _BrowsePanel extends StatelessWidget {
     required this.gridLoading,
     required this.compact,
     required this.onProductTapped,
+    this.onScanBarcode,
   });
 
   final GlobalKey searchKey;
@@ -1169,6 +1179,7 @@ class _BrowsePanel extends StatelessWidget {
   final bool gridLoading;
   final bool compact;
   final Future<void> Function(ProductModel) onProductTapped;
+  final VoidCallback? onScanBarcode;
 
   @override
   Widget build(BuildContext context) {
@@ -1240,6 +1251,7 @@ class _BrowsePanel extends StatelessWidget {
               loading: searchLoading,
               onChanged: onSearchChanged,
               onCleared: onSearchCleared,
+              onScanBarcode: onScanBarcode,
             ),
           ),
           if (selectedCategoryId != null)
@@ -1297,6 +1309,7 @@ class _SearchField extends StatelessWidget {
     required this.loading,
     required this.onChanged,
     required this.onCleared,
+    this.onScanBarcode,
   });
 
   final GlobalKey fieldKey;
@@ -1306,6 +1319,7 @@ class _SearchField extends StatelessWidget {
   final bool loading;
   final ValueChanged<String> onChanged;
   final VoidCallback onCleared;
+  final VoidCallback? onScanBarcode;
 
   @override
   Widget build(BuildContext context) {
@@ -1382,6 +1396,13 @@ class _SearchField extends StatelessWidget {
                 tooltip: 'Clear',
                 visualDensity: VisualDensity.compact,
                 onPressed: onCleared,
+              ),
+            if (onScanBarcode != null)
+              IconButton(
+                tooltip: 'Scan barcode',
+                icon: const Icon(Icons.qr_code_scanner_rounded),
+                color: AppColors.primaryDeep,
+                onPressed: onScanBarcode,
               ),
           ],
         ),

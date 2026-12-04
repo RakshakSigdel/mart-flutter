@@ -28,7 +28,7 @@ class StockRemoteDataSource {
         queryParameters: {
           if (search != null && search.isNotEmpty) 'search': search,
           if (categoryId != null) 'categoryId': categoryId,
-          'lowOnly': lowOnly,
+          if (lowOnly) 'lowOnly': true,
           'page': page,
           'size': size,
         },

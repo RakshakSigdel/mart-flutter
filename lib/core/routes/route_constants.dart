@@ -160,6 +160,7 @@ class Routes {
   static String salesReturnDetail(int id) => '$salesReturns/$id';
 
   static const String pos = '/pos';
+  static const String estimatedBillNew = '$pos/estimated-bill';
 
   /// Tenant-level CBMS and tax configuration.
   static const String settings = '/settings';

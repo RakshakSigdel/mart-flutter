@@ -2,9 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/network/api_exception.dart';
 import '../../../../data/datasource/datasource_user/stock_datasource.dart';
+import '../../../../data/models/models_shared/page_response.dart';
 import '../../../../data/models/models_user/inventory_categories_model.dart';
+import '../../../../data/models/models_user/inventory_products_model.dart';
 import '../../../../data/models/models_user/stock_model.dart';
 import '../../../../providers/providers_user/inventory_categories_provider.dart';
+import '../../../../providers/providers_user/inventory_products_provider.dart';
 import '../../../../providers/providers_user/stock_provider.dart';
 import '../../../feature_shared/auth/controller/auth_controller.dart';
 
@@ -138,6 +141,8 @@ class StockState {
 /// reorder level. Adjusting or writing off stock needs a fuller form (unit,
 /// remark) and lives on `StockDetailController` instead.
 class StockController extends Notifier<StockState> {
+  int _listRequest = 0;
+
   @override
   StockState build() {
     Future.microtask(refresh);
@@ -171,7 +176,12 @@ class StockController extends Notifier<StockState> {
 
   void setSearch(String value) => state = state.copyWith(search: value);
 
-  Future<void> submitSearch() => _load(page: 1);
+  Future<void> submitSearch() {
+    if (state.search.trim().isNotEmpty && state.lowOnly) {
+      state = state.copyWith(lowOnly: false);
+    }
+    return _load(page: 1);
+  }
 
   Future<void> setCategoryFilter(int? categoryId) {
     state = state.copyWith(categoryFilter: categoryId);
@@ -184,15 +194,26 @@ class StockController extends Notifier<StockState> {
   }
 
   Future<void> _load({required int page}) async {
+    final request = ++_listRequest;
+    final search = state.search.trim();
+    final categoryId = state.categoryFilter;
+    final size = state.pageSize;
     state = state.copyWith(isLoading: true, error: null);
     try {
-      final result = await _dataSource.list(
-        search: state.search.trim().isEmpty ? null : state.search.trim(),
-        categoryId: state.categoryFilter,
-        lowOnly: state.lowOnly,
-        page: page,
-        size: state.pageSize,
-      );
+      final result = state.lowOnly && search.isEmpty
+          ? await _dataSource.list(
+              categoryId: categoryId,
+              lowOnly: true,
+              page: page,
+              size: size,
+            )
+          : await _loadCatalogStock(
+              search: search,
+              categoryId: categoryId,
+              page: page,
+              size: size,
+            );
+      if (!ref.mounted || request != _listRequest) return;
       state = state.copyWith(
         items: result.content,
         isLoading: false,
@@ -206,9 +227,57 @@ class StockController extends Notifier<StockState> {
         isLast: result.last,
       );
     } on ApiException catch (e) {
+      if (!ref.mounted || request != _listRequest) return;
       await _handleUnauthorized(e);
-      state = state.copyWith(isLoading: false, error: e.message);
+      if (ref.mounted && request == _listRequest) {
+        state = state.copyWith(isLoading: false, error: e.message);
+      }
     }
+  }
+
+  Future<PageResponse<StockLevelModel>> _loadCatalogStock({
+    required String search,
+    required int? categoryId,
+    required int page,
+    required int size,
+  }) async {
+    final stock = _dataSource;
+    final PageResponse<ProductModel> products;
+    try {
+      products = await ref
+          .read(inventoryProductsRemoteDataSourceProvider)
+          .list(
+            search: search,
+            categoryId: categoryId,
+            page: page,
+            size: size,
+            sortBy: 'id',
+            sortDirection: 'desc',
+          );
+    } on ApiException catch (e) {
+      if (e.statusCode != 403) rethrow;
+      // Roles without catalog access can still see their existing stock rows.
+      return stock.list(
+        search: search,
+        categoryId: categoryId,
+        page: page,
+        size: size,
+      );
+    }
+
+    // The per-product endpoint supplies the base unit and a zero balance
+    // even when the product has no persisted stock row.
+    final levels = await Future.wait(
+      products.content.map((product) => stock.getByProductId(product.id)),
+    );
+    return PageResponse(
+      content: levels,
+      pageNumber: products.pageNumber,
+      pageSize: products.pageSize,
+      totalElements: products.totalElements,
+      totalPages: products.totalPages,
+      last: products.last,
+    );
   }
 
   /// Feeds the toolbar's category filter. Failures are swallowed: the

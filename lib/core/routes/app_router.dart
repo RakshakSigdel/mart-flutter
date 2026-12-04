@@ -35,6 +35,7 @@ import '../../presentation/feature_user/returns/screens/return_notes_screen.dart
 import '../../presentation/feature_user/sales/screens/sale_detail_screen.dart';
 import '../../presentation/feature_user/sales/screens/sales_screen.dart';
 import '../../presentation/feature_user/sales/screens/pos_screen.dart';
+import '../../presentation/feature_user/sales/screens/estimated_bill_screen.dart';
 import '../../presentation/feature_user/sales_reports/screens/sales_book_screen.dart';
 import '../../presentation/feature_user/settings/screens/settings_coming_soon_screen.dart';
 import '../../presentation/feature_user/shell/screens/admin_shell_screen.dart';
@@ -568,6 +569,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           PurchaseDetailScreen(
             purchaseId: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
           ),
+        ),
+      ),
+      GoRoute(
+        path: Routes.estimatedBillNew,
+        name: 'estimatedBillNew',
+        pageBuilder: (context, state) => AppPageRoute.sharedAxisHorizontal(
+          state,
+          const EstimatedBillScreen(),
         ),
       ),
       // The former /sales/new form is now the POS branch. Keep old links
