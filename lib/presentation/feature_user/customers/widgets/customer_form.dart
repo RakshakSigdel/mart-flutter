@@ -32,6 +32,7 @@ class _CustomerFormState extends ConsumerState<CustomerForm> {
         ? widget.customer!.creditLimit.toString()
         : '0',
   );
+  final _initialCredit = TextEditingController();
   late bool _active = widget.customer?.active ?? true;
 
   bool _submitting = false;
@@ -45,6 +46,7 @@ class _CustomerFormState extends ConsumerState<CustomerForm> {
     _panNumber.dispose();
     _address.dispose();
     _creditLimit.dispose();
+    _initialCredit.dispose();
     super.dispose();
   }
 
@@ -64,6 +66,9 @@ class _CustomerFormState extends ConsumerState<CustomerForm> {
       panNumber: _panNumber.text.trim().isEmpty ? null : _panNumber.text.trim(),
       address: _address.text.trim().isEmpty ? null : _address.text.trim(),
       creditLimit: double.tryParse(_creditLimit.text.trim()) ?? 0.0,
+      initialCredit: widget.isEditing || _initialCredit.text.trim().isEmpty
+          ? null
+          : double.parse(_initialCredit.text.trim()),
       active: _active,
     );
 
@@ -126,6 +131,25 @@ class _CustomerFormState extends ConsumerState<CustomerForm> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             enabled: !_submitting,
           ),
+          if (!widget.isEditing) ...[
+            const SizedBox(height: AppSpacing.smMd),
+            AppTextField(
+              controller: _initialCredit,
+              label: 'Initial credit (optional)',
+              hint: 'Amount the customer already owes',
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              enabled: !_submitting,
+              validator: (value) {
+                final text = value?.trim() ?? '';
+                if (text.isEmpty) return null;
+                final amount = double.tryParse(text);
+                if (amount == null || !amount.isFinite || amount < 0) {
+                  return 'Enter a valid non-negative amount';
+                }
+                return null;
+              },
+            ),
+          ],
           const SizedBox(height: AppSpacing.smMd),
           AppTextField.multiline(
             controller: _address,

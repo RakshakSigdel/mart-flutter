@@ -110,6 +110,11 @@ class InventoryProductDetailController
     }
   }
 
+  void addUnitOption(InventoryUnitModel unit) {
+    if (state.unitOptions.any((option) => option.id == unit.id)) return;
+    state = state.copyWith(unitOptions: [...state.unitOptions, unit]);
+  }
+
   // ─── Purchase units ───────────────────────────────────────────────────
 
   Future<void> addPurchaseUnit(CreatePurchaseUnitRequest request) async {

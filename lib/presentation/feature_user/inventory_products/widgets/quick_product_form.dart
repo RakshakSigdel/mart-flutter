@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../inventory_units/widgets/inventory_unit_form.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/core.dart';
@@ -39,11 +40,12 @@ class _QuickProductFormState extends ConsumerState<QuickProductForm> {
   final _name = TextEditingController(), _barcode = TextEditingController();
   final _buyPrice = TextEditingController(),
       _sellPrice = TextEditingController();
-  final _buyQty = TextEditingController(),
+  final _sellQty = TextEditingController(),
+      _buyQty = TextEditingController(),
       _extraPrice = TextEditingController(),
       _extraQty = TextEditingController();
   InventoryCategoryModel? _category;
-  InventoryUnitModel? _sell, _buy, _buyContains, _extra, _extraContains;
+  InventoryUnitModel? _sell, _sellContains, _buy, _buyContains, _extra, _extraContains;
   bool _advanced = false, _saving = false;
   String? _error;
 
@@ -65,6 +67,7 @@ class _QuickProductFormState extends ConsumerState<QuickProductForm> {
       _barcode,
       _buyPrice,
       _sellPrice,
+      _sellQty,
       _buyQty,
       _extraPrice,
       _extraQty,
@@ -113,7 +116,8 @@ class _QuickProductFormState extends ConsumerState<QuickProductForm> {
         buyPrice = _num(_buyPrice),
         buy = _buy ?? _sell!;
     final invalidPack =
-        (_needsPack(buy) && (_num(_buyQty) == null || _buyContains == null)) ||
+        (_needsPack(_sell) && (_num(_sellQty) == null || _sellContains == null)) ||
+        (buyPrice != null && _needsPack(buy) && (_num(_buyQty) == null || _buyContains == null)) ||
         (_advanced &&
             _extra != null &&
             (_num(_extraPrice) == null ||
@@ -138,7 +142,7 @@ class _QuickProductFormState extends ConsumerState<QuickProductForm> {
     });
     try {
       final sells = [
-        _line(_sell!, sellPrice, true, null, null, barcode: _text(_barcode)),
+        _line(_sell!, sellPrice, true, _sellQty, _sellContains, barcode: _text(_barcode)),
         if (_advanced && _extra != null)
           _line(_extra!, _num(_extraPrice), false, _extraQty, _extraContains),
       ];
@@ -179,6 +183,17 @@ class _QuickProductFormState extends ConsumerState<QuickProductForm> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _scope.nextFocus();
     });
+  }
+
+  Future<void> _addUnit(ValueChanged<InventoryUnitModel?> select, {bool compatible = false}) async {
+    final unit = await showCreateInventoryUnitDialog(context);
+    if (!mounted || unit == null) return;
+    ref.read(inventoryProductsControllerProvider.notifier).addUnitOption(unit);
+    if (compatible && _sell?.measurementType != null && unit.measurementType != _sell!.measurementType) {
+      AppSnackBar.error(context, 'Choose the same measurement type as the selling unit.');
+      return;
+    }
+    select(unit);
   }
 
   @override
@@ -270,6 +285,7 @@ class _QuickProductFormState extends ConsumerState<QuickProductForm> {
                             _buy ?? _sell,
                             compatible,
                             (v) => setState(() => _buy = v),
+                            compatible: true,
                           ),
                           const SizedBox(height: AppSpacing.smMd),
                           _price(
@@ -279,11 +295,18 @@ class _QuickProductFormState extends ConsumerState<QuickProductForm> {
                             units,
                             (v) => setState(() {
                               _sell = v;
+                              _sellContains = null;
                               _buy = null;
+                              _buyContains = null;
                               _extra = null;
+                              _extraContains = null;
                             }),
                             required: true,
                           ),
+                          if (_sell != null && _needsPack(_sell)) ...[
+                            const SizedBox(height: AppSpacing.smMd),
+                            _contains(_sellQty, _sellContains, compatible.where((unit) => unit.id != _sell!.id).toList(), (v) => setState(() => _sellContains = v)),
+                          ],
                           if (_needsPack(_buy ?? _sell)) ...[
                             const SizedBox(height: AppSpacing.smMd),
                             _contains(
@@ -347,6 +370,14 @@ class _QuickProductFormState extends ConsumerState<QuickProductForm> {
                                                 () =>
                                                     setState(() => _extra = v),
                                               ),
+                                        ),
+                                        Align(
+                                          alignment: Alignment.centerRight,
+                                          child: TextButton.icon(
+                                            onPressed: _saving ? null : () => _addUnit((unit) => setState(() => _extra = unit), compatible: true),
+                                            icon: const Icon(Icons.add),
+                                            label: const Text('Add unit'),
+                                          ),
                                         ),
                                         if (_extra != null) ...[
                                           const SizedBox(
@@ -424,7 +455,8 @@ class _QuickProductFormState extends ConsumerState<QuickProductForm> {
     List<InventoryUnitModel> options,
     ValueChanged<InventoryUnitModel?> changed, {
     bool required = false,
-  }) => Row(
+    bool compatible = false,
+  }) => Column(children: [Row(
     children: [
       Expanded(
         child: AppTextField(
@@ -454,7 +486,10 @@ class _QuickProductFormState extends ConsumerState<QuickProductForm> {
         ),
       ),
     ],
-  );
+  ), Align(alignment: Alignment.centerRight, child: TextButton.icon(
+    onPressed: _saving ? null : () => _addUnit(changed, compatible: compatible),
+    icon: const Icon(Icons.add), label: const Text('Add unit'),
+  ))]);
   Widget _contains(
     TextEditingController qty,
     InventoryUnitModel? selected,

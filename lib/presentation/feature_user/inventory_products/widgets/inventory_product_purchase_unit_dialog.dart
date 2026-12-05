@@ -7,6 +7,7 @@ import '../../../../core/network/api_exception.dart';
 import '../../../../data/models/models_user/inventory_products_model.dart';
 import '../../../../data/models/models_user/inventory_units_model.dart';
 import '../controllers/inventory_product_detail_controller.dart';
+import '../../inventory_units/widgets/inventory_unit_form.dart';
 
 /// Add/edit dialog for one purchase unit. A dialog rather than a full page —
 /// unlike the top-level product form, this edits a sub-resource of a page
@@ -51,6 +52,7 @@ class _InventoryProductPurchaseUnitDialogState
   );
   late final _vatRate = TextEditingController();
   InventoryUnitModel? _unit;
+  late final List<InventoryUnitModel> _unitOptions = List.of(widget.unitOptions);
   bool _active = true;
   bool _isDefault = false;
   bool _submitting = false;
@@ -150,12 +152,21 @@ class _InventoryProductPurchaseUnitDialogState
             AppSearchableDropdownField<InventoryUnitModel>(
               label: 'Unit',
               selectedItem: _unit,
-              items: widget.unitOptions,
+              items: _unitOptions,
               itemLabel: (u) => '${u.name} (${u.symbol})',
               hint: 'Select a unit',
               onChanged: (value) => setState(() => _unit = value),
               validator: (value) => value == null ? 'Unit is required' : null,
             ),
+            Align(alignment: Alignment.centerRight, child: TextButton.icon(
+              onPressed: _submitting ? null : () async {
+                final unit = await showCreateInventoryUnitDialog(context);
+                if (!mounted || unit == null) return;
+                ref.read(inventoryProductDetailControllerProvider(widget.productId).notifier).addUnitOption(unit);
+                setState(() { if (!_unitOptions.any((option) => option.id == unit.id)) _unitOptions.add(unit); _unit = unit; });
+              },
+              icon: const Icon(Icons.add), label: const Text('Add unit'),
+            )),
             const SizedBox(height: AppSpacing.smMd),
           ],
           AppTextField(

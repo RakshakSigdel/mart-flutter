@@ -52,6 +52,7 @@ class UpsertCustomerRequest {
     this.panNumber,
     this.address,
     required this.creditLimit,
+    this.initialCredit,
     required this.active,
   });
 
@@ -61,6 +62,7 @@ class UpsertCustomerRequest {
   final String? panNumber;
   final String? address;
   final double creditLimit;
+  final double? initialCredit;
   final bool active;
 
   Map<String, dynamic> toJson() => {
@@ -70,6 +72,7 @@ class UpsertCustomerRequest {
     if (panNumber != null) 'panNumber': panNumber,
     if (address != null) 'address': address,
     'creditLimit': creditLimit,
+    if (initialCredit != null) 'initialCredit': initialCredit,
     'active': active,
   };
 }

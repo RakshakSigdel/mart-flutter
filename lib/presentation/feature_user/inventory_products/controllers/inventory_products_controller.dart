@@ -247,6 +247,11 @@ class InventoryProductsController extends Notifier<InventoryProductsState> {
     }
   }
 
+  void addUnitOption(InventoryUnitModel unit) {
+    if (state.unitOptions.any((option) => option.id == unit.id)) return;
+    state = state.copyWith(unitOptions: [...state.unitOptions, unit]);
+  }
+
   Future<ProductDetailModel> createProduct(CreateProductRequest request) async {
     try {
       final product = await _dataSource.create(request);

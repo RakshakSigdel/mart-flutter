@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/core.dart';
@@ -15,10 +14,11 @@ import '../controllers/inventory_units_controller.dart';
 /// `InventoryUnitFormScreen` rather than a dialog, for the same reason as
 /// `StaffForm`/`AdminForm`.
 class InventoryUnitForm extends ConsumerStatefulWidget {
-  const InventoryUnitForm({super.key, this.unit});
+  const InventoryUnitForm({super.key, this.unit, this.returnCreatedUnit = false});
 
   /// Null for "add a new unit"; the unit being edited otherwise.
   final InventoryUnitModel? unit;
+  final bool returnCreatedUnit;
 
   bool get isEditing => unit != null;
 
@@ -78,12 +78,13 @@ class _InventoryUnitFormState extends ConsumerState<InventoryUnitForm> {
           : double.tryParse(_conversionFactor.text.trim()),
     );
     try {
+      InventoryUnitModel? created;
       if (widget.isEditing) {
         await controller.updateUnit(widget.unit!.id, request);
       } else {
-        await controller.createUnit(request);
+        created = await controller.createUnit(request);
       }
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted) Navigator.of(context).pop(widget.returnCreatedUnit ? created : true);
     } on ApiException catch (e) {
       if (mounted) setState(() => _errorMessage = e.message);
     } finally {
@@ -96,6 +97,7 @@ class _InventoryUnitFormState extends ConsumerState<InventoryUnitForm> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(inventoryUnitsControllerProvider);
     return Form(
       key: _formKey,
       child: Column(
@@ -154,4 +156,18 @@ class _InventoryUnitFormState extends ConsumerState<InventoryUnitForm> {
       ),
     );
   }
+}
+
+Future<InventoryUnitModel?> showCreateInventoryUnitDialog(BuildContext context) {
+  return showDialog<InventoryUnitModel>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Add unit'),
+      content: const SizedBox(
+        width: 480,
+        child: SingleChildScrollView(child: InventoryUnitForm(returnCreatedUnit: true)),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel'))],
+    ),
+  );
 }
