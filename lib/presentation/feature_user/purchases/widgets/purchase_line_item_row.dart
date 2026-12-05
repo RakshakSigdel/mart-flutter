@@ -36,11 +36,12 @@ class PurchaseLineItemData {
 
   PurchaseLineItemData copyWith({
     ProductPurchaseUnitModel? unit,
+    List<ProductPurchaseUnitModel>? unitOptions,
     double? quantity,
     double? rate,
   }) => PurchaseLineItemData(
     product: product,
-    unitOptions: unitOptions,
+    unitOptions: unitOptions ?? this.unitOptions,
     unit: unit ?? this.unit,
     quantity: quantity ?? this.quantity,
     rate: rate ?? this.rate,
@@ -56,12 +57,16 @@ class PurchaseLineItemRow extends StatefulWidget {
     required this.enabled,
     required this.onChanged,
     required this.onRemove,
+    required this.showVat,
+    required this.onEditVat,
   });
 
   final PurchaseLineItemData line;
   final bool enabled;
   final ValueChanged<PurchaseLineItemData> onChanged;
   final VoidCallback onRemove;
+  final bool showVat;
+  final VoidCallback onEditVat;
 
   @override
   State<PurchaseLineItemRow> createState() => _PurchaseLineItemRowState();
@@ -194,6 +199,22 @@ class _PurchaseLineItemRowState extends State<PurchaseLineItemRow> {
             enabled: widget.enabled,
             onChanged: (unit) => _push(unit: unit),
           ),
+          if (widget.showVat && line.unit != null)
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  line.unit!.currentVatRate == null
+                      ? 'Purchase VAT: not configured (0%)'
+                      : 'Purchase VAT: ${formatMoneyAmount(line.unit!.currentVatRate!)}%',
+                  style: AppTypography.bodySmall,
+                ),
+                TextButton(
+                  onPressed: widget.enabled ? widget.onEditVat : null,
+                  child: const Text('Change VAT rate'),
+                ),
+              ],
+            ),
           const SizedBox(height: 16),
           LayoutBuilder(
             builder: (context, constraints) {

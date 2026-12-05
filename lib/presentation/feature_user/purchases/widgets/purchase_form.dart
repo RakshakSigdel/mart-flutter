@@ -12,6 +12,7 @@ import '../../../../providers/providers_user/inventory_products_provider.dart';
 import '../../../../providers/providers_user/vendor_provider.dart';
 import '../../../shared/widgets/section_ui.dart';
 import '../../inventory_products/widgets/barcode_scanner_screen.dart';
+import '../../inventory_products/widgets/inventory_product_vat_history_dialog.dart';
 import '../controllers/purchases_controller.dart';
 import 'purchase_line_item_row.dart';
 
@@ -177,6 +178,46 @@ class _PurchaseFormState extends ConsumerState<PurchaseForm> {
   double get _netEstimate {
     final net = _goodsTotal - _discount;
     return net < 0 ? 0 : net;
+  }
+
+  double get _vatEstimate {
+    if (_taxScheme != TaxScheme.vat || _goodsTotal <= 0) return 0;
+    final ratio = _netEstimate / _goodsTotal;
+    return _lines.fold<double>(0, (sum, line) {
+      final roundedLine = (line.lineTotal * 100).round() / 100;
+      return sum + roundedLine * ratio * (line.unit?.currentVatRate ?? 0) / 100;
+    });
+  }
+
+  Future<void> _editVat(PurchaseLineItemData line) async {
+    final selected = line.unit;
+    if (selected == null) return;
+    await showInventoryProductVatHistoryDialog(
+      context,
+      productId: line.product.id,
+      purchaseUnitId: selected.id,
+      unitLabel: '${line.product.name} (${selected.unit.symbol})',
+    );
+    try {
+      final units = await ref
+          .read(inventoryProductsRemoteDataSourceProvider)
+          .purchaseUnits(line.product.id);
+      if (!mounted) return;
+      setState(() {
+        for (var i = 0; i < _lines.length; i++) {
+          final current = _lines[i];
+          if (current.product.id != line.product.id) continue;
+          final matches = units.where((unit) => unit.id == current.unit?.id);
+          if (matches.isNotEmpty) {
+            _lines[i] = current.copyWith(unitOptions: units, unit: matches.first);
+          }
+        }
+      });
+    } on ApiException {
+      if (mounted) {
+        AppSnackBar.error(context, 'Could not refresh VAT rates. Add the product again before saving.');
+      }
+    }
   }
 
   // ── Submit ────────────────────────────────────────────────────────────────
@@ -485,6 +526,8 @@ class _PurchaseFormState extends ConsumerState<PurchaseForm> {
               enabled: !_submitting,
               onChanged: (updated) => setState(() => _lines[i] = updated),
               onRemove: () => _removeLine(i),
+              showVat: _taxScheme == TaxScheme.vat,
+              onEditVat: () => _editVat(_lines[i]),
             ),
           ],
           const SizedBox(height: 16),
@@ -648,6 +691,11 @@ class _PurchaseFormState extends ConsumerState<PurchaseForm> {
           label: 'Discount',
           value: '− Rs. ${formatMoneyAmount(_discount)}',
         ),
+        const SizedBox(height: 12),
+        _TotalRow(
+          label: 'Estimated VAT',
+          value: 'Rs. ${formatMoneyAmount(_vatEstimate)}',
+        ),
         const SizedBox(height: 20),
         Container(
           padding: const EdgeInsets.all(18),
@@ -658,15 +706,15 @@ class _PurchaseFormState extends ConsumerState<PurchaseForm> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Total before tax', style: AppTypography.bodySmall),
+              const Text('Estimated total including VAT', style: AppTypography.bodySmall),
               const SizedBox(height: 8),
               Text(
-                'Rs. ${formatMoneyAmount(_netEstimate)}',
+                'Rs. ${formatMoneyAmount(_netEstimate + _vatEstimate)}',
                 style: AppTypography.metric,
               ),
               const SizedBox(height: 10),
               const Text(
-                'The final tax and bill total will appear on the saved receipt.',
+                'VAT uses each selected purchase unit’s rate. Check the saved receipt for the final total.',
                 style: AppTypography.bodySmall,
               ),
             ],

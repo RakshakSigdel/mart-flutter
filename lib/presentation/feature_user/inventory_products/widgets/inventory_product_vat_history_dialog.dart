@@ -106,6 +106,10 @@ class _InventoryProductVatHistoryDialogState
               'Current rate: ${detail.currentVatRate == null ? '—' : '${formatMoney(detail.currentVatRate)}%'}',
               style: AppTypography.subtitle,
             ),
+            const Text(
+              'Changing this rate updates the purchase unit for future purchases.',
+              style: AppTypography.bodySmall,
+            ),
             const SizedBox(height: AppSpacing.md),
             Text('HISTORY', style: AppTypography.eyebrow),
             const SizedBox(height: AppSpacing.sm),
