@@ -139,6 +139,7 @@ class _PosProductSelectionState extends ConsumerState<PosProductSelection> {
   final _searchController = TextEditingController();
   final _searchFocus = FocusNode(debugLabel: 'pos-search');
   bool _searchLoading = false;
+  int _searchRequest = 0;
   OverlayEntry? _searchOverlay;
   final _searchKey = GlobalKey();
   final _searchLayerLink = LayerLink();
@@ -233,9 +234,10 @@ class _PosProductSelectionState extends ConsumerState<PosProductSelection> {
   // ── Search overlay ────────────────────────────────────────────────────────
 
   Future<void> _onSearchChanged(String query) async {
+    final request = ++_searchRequest;
     if (query.trim().isEmpty) {
       _closeSearchOverlay();
-      setState(() {});
+      setState(() => _searchLoading = false);
       return;
     }
     setState(() => _searchLoading = true);
@@ -243,11 +245,11 @@ class _PosProductSelectionState extends ConsumerState<PosProductSelection> {
       final page = await ref
           .read(inventoryProductsRemoteDataSourceProvider)
           .list(search: query.trim(), active: true, size: 20);
-      if (!mounted) return;
+      if (!mounted || request != _searchRequest) return;
       setState(() => _searchLoading = false);
       _showSearchOverlay(page.content);
     } on ApiException catch (e) {
-      if (mounted) {
+      if (mounted && request == _searchRequest) {
         setState(() => _searchLoading = false);
         AppSnackBar.error(context, e.message);
       }
@@ -291,9 +293,18 @@ class _PosProductSelectionState extends ConsumerState<PosProductSelection> {
     _searchOverlay = null;
   }
 
+  ProductSellingUnitModel _forProduct(ProductSellingUnitModel unit, int id, String name) {
+    if (unit.productId != null && unit.productName != null) return unit;
+    return ProductSellingUnitModel(
+      id: unit.id, productId: unit.productId ?? id,
+      productName: unit.productName ?? name, createdAt: unit.createdAt,
+      updatedAt: unit.updatedAt, unit: unit.unit, packQuantity: unit.packQuantity,
+      sellingPrice: unit.sellingPrice, mrp: unit.mrp, sku: unit.sku,
+      barcode: unit.barcode, active: unit.active, isDefault: unit.isDefault,
+    );
+  }
+
   Future<void> _onSearchProductTapped(ProductModel product) async {
-    _closeSearchOverlay();
-    _searchController.clear();
     // Fetch the product's selling units so we can add the right unit to cart
     try {
       final units = await ref
@@ -301,8 +312,56 @@ class _PosProductSelectionState extends ConsumerState<PosProductSelection> {
           .sellingUnits(product.id);
       if (!mounted) return;
       if (units.isNotEmpty) {
-        widget.onAddUnitToCart(units.first);
-        _cartFocus.requestFocus();
+        final single = units.where((unit) => unit.packQuantity == 1).firstOrNull;
+        widget.onAddUnitToCart(_forProduct(single ?? units.where((unit) => unit.isDefault).firstOrNull ?? units.first, product.id, product.name));
+      } else {
+        AppSnackBar.error(context, 'No selling units configured for "${product.name}".');
+      }
+    } on ApiException catch (e) {
+      if (mounted) AppSnackBar.error(context, e.message);
+    }
+  }
+
+  Future<void> _changeCartUnit(PosCartItem item) async {
+    try {
+      final units = await ref.read(inventoryProductsRemoteDataSourceProvider).sellingUnits(item.productId);
+      if (!mounted) return;
+      final choice = await showDialog<(ProductSellingUnitModel, bool)>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Selling units for ${item.productName}'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                for (final unit in units)
+                  ListTile(
+                    title: Text(unit.unit.name),
+                    subtitle: Text('Pack of ${unit.packQuantity % 1 == 0 ? unit.packQuantity.toInt() : unit.packQuantity} · Rs. ${formatMoneyAmount(unit.sellingPrice)}'),
+                    trailing: Wrap(children: [
+                      TextButton(onPressed: () => Navigator.pop(ctx, (unit, false)), child: const Text('Switch')),
+                      TextButton(onPressed: () => Navigator.pop(ctx, (unit, true)), child: const Text('Add')),
+                    ]),
+                  ),
+                if (units.isEmpty) const Text('No selling units configured.'),
+              ]),
+            ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+        ),
+      );
+      if (!mounted || choice == null) return;
+      final (unit, add) = choice;
+      if (add) {
+        widget.onAddUnitToCart(_forProduct(unit, item.productId, item.productName));
+      } else {
+        final index = widget.cart.indexWhere((row) => identical(row, item));
+        if (index < 0) return;
+        widget.onCartItemUpdated(index, item.copyWith(
+          sellingUnitId: unit.id,
+          sellingUnitLabel: unit.unit.symbol.isNotEmpty ? unit.unit.symbol : unit.unit.name,
+          rate: unit.sellingPrice,
+        ));
       }
     } on ApiException catch (e) {
       if (mounted) AppSnackBar.error(context, e.message);
@@ -325,12 +384,12 @@ class _PosProductSelectionState extends ConsumerState<PosProductSelection> {
         return;
       }
       if (units.length == 1) {
-        widget.onAddUnitToCart(units.first);
+        widget.onAddUnitToCart(_forProduct(units.first, product.id, product.name));
         _cartFocus.requestFocus();
       } else {
         final chosen = await _showUnitPicker(product.name, units);
         if (chosen != null && mounted) {
-          widget.onAddUnitToCart(chosen);
+          widget.onAddUnitToCart(_forProduct(chosen, product.id, product.name));
           _cartFocus.requestFocus();
         }
       }
@@ -410,6 +469,7 @@ class _PosProductSelectionState extends ConsumerState<PosProductSelection> {
                   onRowSelected: widget.onCartRowSelected,
                   onItemUpdated: widget.onCartItemUpdated,
                   onItemRemoved: widget.onCartItemRemoved,
+                  onChangeUnit: _changeCartUnit,
                   onProceed: widget.onProceedToPayment,
                 ),
               );
@@ -422,9 +482,10 @@ class _PosProductSelectionState extends ConsumerState<PosProductSelection> {
                 searchLoading: _searchLoading,
                 onSearchChanged: _onSearchChanged,
                 onSearchCleared: () {
+                  ++_searchRequest;
                   _searchController.clear();
                   _closeSearchOverlay();
-                  setState(() {});
+                  setState(() => _searchLoading = false);
                 },
                 categories: _categories,
                 categoriesLoading: _categoriesLoading,
@@ -490,6 +551,7 @@ class _CartPanel extends StatelessWidget {
     required this.onItemUpdated,
     required this.onItemRemoved,
     required this.onProceed,
+    required this.onChangeUnit,
   });
 
   final List<PosCartItem> cart;
@@ -500,6 +562,7 @@ class _CartPanel extends StatelessWidget {
   final void Function(int index, PosCartItem updated) onItemUpdated;
   final void Function(int index) onItemRemoved;
   final VoidCallback onProceed;
+  final ValueChanged<PosCartItem> onChangeUnit;
 
   double get _units => cart.fold(0.0, (sum, item) => sum + item.quantity);
 
@@ -525,6 +588,7 @@ class _CartPanel extends StatelessWidget {
                 onRowSelected: onRowSelected,
                 onItemUpdated: onItemUpdated,
                 onItemRemoved: onItemRemoved,
+                onChangeUnit: onChangeUnit,
               ),
             ),
           ),
@@ -620,6 +684,7 @@ class _CartTable extends StatefulWidget {
     required this.onRowSelected,
     required this.onItemUpdated,
     required this.onItemRemoved,
+    required this.onChangeUnit,
   });
 
   final List<PosCartItem> cart;
@@ -628,6 +693,7 @@ class _CartTable extends StatefulWidget {
   final ValueChanged<int> onRowSelected;
   final void Function(int index, PosCartItem updated) onItemUpdated;
   final void Function(int index) onItemRemoved;
+  final ValueChanged<PosCartItem> onChangeUnit;
 
   @override
   State<_CartTable> createState() => _CartTableState();
@@ -830,11 +896,11 @@ class _CartTableState extends State<_CartTable> {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  Text(
-                    _metaLine(item),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.caption,
+                  TextButton.icon(
+                    onPressed: () => widget.onChangeUnit(item),
+                    icon: const Icon(Icons.swap_horiz, size: 16),
+                    label: Text('${_metaLine(item)} · Change unit', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                   ),
                 ],
               ),

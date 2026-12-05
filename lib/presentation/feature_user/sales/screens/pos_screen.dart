@@ -198,6 +198,18 @@ class PosScreenState extends ConsumerState<PosScreen> {
       return;
     }
     setState(() {
+      final existing = _cart.indexWhere((item) =>
+          item.productId == updated.productId &&
+          item.sellingUnitId == updated.sellingUnitId);
+      if (existing >= 0 && existing != index) {
+        _cart[existing] = _cart[existing].copyWith(
+          quantity: _cart[existing].quantity + updated.quantity,
+          discountAmount: _cart[existing].discountAmount + updated.discountAmount,
+        );
+        _cart.removeAt(index);
+        _selectedCartIndex = existing > index ? existing - 1 : existing;
+        return;
+      }
       _cart[index] = updated;
       _selectedCartIndex = index;
     });
