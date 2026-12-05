@@ -842,8 +842,11 @@ class _CartTableState extends State<_CartTable> {
     );
   }
 
-  Widget _row(PosCartItem item, bool removing) => Table(
+  Widget _row(PosCartItem item, bool removing) => Column(
     key: ValueKey(_identity(item)),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+    Table(
     columnWidths: _columnWidths(),
     defaultVerticalAlignment: TableCellVerticalAlignment.middle,
     children: [
@@ -896,12 +899,7 @@ class _CartTableState extends State<_CartTable> {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  TextButton.icon(
-                    onPressed: () => widget.onChangeUnit(item),
-                    icon: const Icon(Icons.swap_horiz, size: 16),
-                    label: Text('${_metaLine(item)} · Change unit', maxLines: 1, overflow: TextOverflow.ellipsis),
-                    style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                  ),
+                  Text(_metaLine(item), maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTypography.caption),
                 ],
               ),
             ),
@@ -944,6 +942,16 @@ class _CartTableState extends State<_CartTable> {
           ),
         ],
       ),
+    ],
+    ),
+    Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        onPressed: () => widget.onChangeUnit(item),
+        icon: const Icon(Icons.swap_horiz, size: 18),
+        label: const Text('Change or add unit'),
+      ),
+    ),
     ],
   );
 

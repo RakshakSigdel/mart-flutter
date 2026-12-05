@@ -5,9 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/data/datasource/datasource_user/inventory_categories_datasource.dart';
+import '../lib/data/datasource/datasource_user/inventory_products_datasource.dart';
 import '../lib/presentation/feature_user/sales/models/pos_cart_item.dart';
 import '../lib/presentation/feature_user/sales/widgets/pos_product_selection.dart';
 import '../lib/providers/providers_user/inventory_categories_provider.dart';
+import '../lib/providers/providers_user/inventory_products_provider.dart';
 
 void main() {
   testWidgets('cart arrows edit quantity and Tab switches panels', (
@@ -23,7 +25,13 @@ void main() {
             Response(
               requestOptions: options,
               statusCode: 200,
-              data: {
+              data: options.path.contains('/selling-units') ? {
+                'success': true,
+                'data': [
+                  {'id': 1, 'productId': 1, 'unit': {'id': 1, 'name': 'Piece', 'symbol': 'pc'}, 'packQuantity': 1, 'sellingPrice': 10},
+                  {'id': 3, 'productId': 1, 'unit': {'id': 3, 'name': 'Carton', 'symbol': 'ctn'}, 'packQuantity': 12, 'sellingPrice': 100},
+                ],
+              } : {
                 'success': true,
                 'data': {'content': [], 'last': true},
               },
@@ -56,6 +64,9 @@ void main() {
           inventoryCategoriesRemoteDataSourceProvider.overrideWithValue(
             InventoryCategoriesRemoteDataSource(dio),
           ),
+          inventoryProductsRemoteDataSourceProvider.overrideWithValue(
+            InventoryProductsRemoteDataSource(dio),
+          ),
         ],
         child: MaterialApp(
           home: Scaffold(
@@ -84,6 +95,14 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    expect(find.text('Change or add unit'), findsNWidgets(2));
+    await tester.tap(find.text('Change or add unit').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Carton'), findsOneWidget);
+    expect(find.text('Switch'), findsNWidgets(2));
+    expect(find.text('Add'), findsNWidgets(2));
+    await tester.tap(find.text('Close').last);
     await tester.pumpAndSettle();
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'pos-cart');
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
