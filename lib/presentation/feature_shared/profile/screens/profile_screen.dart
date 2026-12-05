@@ -220,6 +220,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 leading: const Icon(Icons.logout),
                 onPressed: _logout,
               ),
+              const SizedBox(height: AppSpacing.md),
+              const Text('v1', textAlign: TextAlign.center, style: AppTypography.caption),
             ],
           ),
         ),
