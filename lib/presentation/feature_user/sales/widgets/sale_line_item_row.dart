@@ -338,6 +338,7 @@ class _SaleLineItemRowState extends ConsumerState<SaleLineItemRow> {
                       ? p.name
                       : '${p.name} (${p.productCode})',
                   onChanged: _onProductSelected,
+                  onAdditionalItem: widget.onAddAnotherUnit,
                   autofocus: widget.autofocusProduct,
                   focusNode: _productFocus,
                   onScan: _scanBarcode,

@@ -112,7 +112,9 @@ class _SaleFormState extends ConsumerState<SaleForm> {
       ),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _isActive) _productNodes[id]?.requestFocus();
+      if (mounted && _isActive && ModalRoute.of(context)?.isCurrent != false) {
+        _productNodes[id]?.requestFocus();
+      }
     });
   }
 

@@ -115,7 +115,8 @@ class _InventoryProductsScreenState
   ) async {
     switch (action) {
       case InventoryProductRowAction.viewDetails:
-        context.push(Routes.inventoryProductDetail(product.id));
+        await context.push(Routes.inventoryProductDetail(product.id));
+        if (mounted) await _controller.refresh();
         break;
       case InventoryProductRowAction.edit:
         final result = await context.push<bool>(

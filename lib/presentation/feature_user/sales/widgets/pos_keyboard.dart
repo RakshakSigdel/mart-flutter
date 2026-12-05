@@ -114,6 +114,7 @@ class PosPicker<T> extends StatefulWidget {
     this.enabled = true,
     this.onBarcode,
     this.onScan,
+    this.onAdditionalItem,
   });
   final String label;
   final T? selectedItem;
@@ -126,6 +127,7 @@ class PosPicker<T> extends StatefulWidget {
   final bool enabled;
   final ValueChanged<String>? onBarcode;
   final VoidCallback? onScan;
+  final ValueChanged<T>? onAdditionalItem;
   @override
   State<PosPicker<T>> createState() => _PosPickerState<T>();
 }
@@ -134,6 +136,7 @@ class _PosPickerState<T> extends State<PosPicker<T>> {
   final _ownFocus = FocusNode();
   FocusNode get _focus => widget.focusNode ?? _ownFocus;
   bool _open = false;
+  String _lastQuery = '';
   @override
   void dispose() {
     _ownFocus.dispose();
@@ -143,6 +146,7 @@ class _PosPickerState<T> extends State<PosPicker<T>> {
   Future<void> _show() async {
     if (_open || !widget.enabled) return;
     _open = true;
+    var selectedInDialog = false;
     final result = await showDialog<_PosChoice<T>>(
       context: context,
       builder: (_) => _PosPickerDialog<T>(
@@ -151,6 +155,18 @@ class _PosPickerState<T> extends State<PosPicker<T>> {
         search: widget.search,
         itemLabel: widget.itemLabel,
         barcode: widget.onBarcode != null,
+        initialQuery: widget.onAdditionalItem == null ? '' : _lastQuery,
+        onQueryChanged: (value) => _lastQuery = value,
+        onPick: widget.onAdditionalItem == null
+            ? null
+            : (item) {
+                if (selectedInDialog) {
+                  widget.onAdditionalItem!(item);
+                } else {
+                  selectedInDialog = true;
+                  widget.onChanged(item);
+                }
+              },
       ),
     );
     if (!mounted) return;
@@ -224,12 +240,18 @@ class _PosPickerDialog<T> extends StatefulWidget {
     required this.search,
     required this.itemLabel,
     required this.barcode,
+    required this.initialQuery,
+    required this.onQueryChanged,
+    this.onPick,
   });
   final String label;
   final List<T>? items;
   final Future<List<T>> Function(String)? search;
   final String Function(T) itemLabel;
   final bool barcode;
+  final String initialQuery;
+  final ValueChanged<String> onQueryChanged;
+  final ValueChanged<T>? onPick;
   @override
   State<_PosPickerDialog<T>> createState() => _PosPickerDialogState<T>();
 }
@@ -240,6 +262,7 @@ class _PosPickerDialogState<T> extends State<_PosPickerDialog<T>> {
   late final _searchFocus = FocusNode(onKeyEvent: _key);
   List<T> _items = [];
   int _highlight = -1, _generation = 0;
+  int _selectedCount = 0;
   Timer? _debounce;
   bool _loading = true;
   String? _error;
@@ -248,7 +271,8 @@ class _PosPickerDialogState<T> extends State<_PosPickerDialog<T>> {
   @override
   void initState() {
     super.initState();
-    _load('');
+    _query.text = widget.initialQuery;
+    _load(widget.initialQuery);
   }
 
   @override
@@ -261,6 +285,7 @@ class _PosPickerDialogState<T> extends State<_PosPickerDialog<T>> {
   }
 
   void _changed(String value) {
+    widget.onQueryChanged(value);
     _debounce?.cancel();
     ++_generation; // Invalidate previous requests immediately, even during debounce.
     setState(() {
@@ -318,6 +343,11 @@ class _PosPickerDialogState<T> extends State<_PosPickerDialog<T>> {
 
   void _choose(int index) {
     if (_loading || index < 0 || index >= _count) return;
+    if (index < _items.length && widget.onPick != null) {
+      widget.onPick!(_items[index]);
+      setState(() => _selectedCount++);
+      return;
+    }
     Navigator.of(context).pop(
       index < _items.length
           ? _PosChoice<T>(item: _items[index])
@@ -365,12 +395,15 @@ class _PosPickerDialogState<T> extends State<_PosPickerDialog<T>> {
             focusNode: _searchFocus,
             autofocus: true,
             onChanged: _changed,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Search',
-              helperText:
-                  'Up/Down: options · Right/Enter: select · Left/Esc: close',
+              helperText: widget.onPick == null
+                  ? 'Up/Down: options · Right/Enter: select · Left/Esc: close'
+                  : 'Select products to add them, then choose Done.',
             ),
           ),
+          if (_selectedCount > 0)
+            Text('$_selectedCount product(s) selected'),
           const SizedBox(height: 8),
           Expanded(
             child: _loading
@@ -389,6 +422,9 @@ class _PosPickerDialogState<T> extends State<_PosPickerDialog<T>> {
                             : Colors.transparent,
                         child: ListTile(
                           selected: index == _highlight,
+                          trailing: widget.onPick != null && index < _items.length
+                              ? const Icon(Icons.add_circle_outline)
+                              : null,
                           title: Text(
                             index < _items.length
                                 ? widget.itemLabel(_items[index])
@@ -408,7 +444,7 @@ class _PosPickerDialogState<T> extends State<_PosPickerDialog<T>> {
     actions: [
       TextButton(
         onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
+        child: Text(widget.onPick == null ? 'Cancel' : 'Done'),
       ),
     ],
   );
