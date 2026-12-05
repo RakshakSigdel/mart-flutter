@@ -6,6 +6,7 @@ import '../../../../core/core.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../data/models/models_shared/commerce_model.dart';
 import '../../../../data/models/models_user/customer_model.dart';
+import '../../../../data/models/models_user/inventory_products_model.dart';
 import '../../../../data/models/models_user/sale_model.dart';
 import '../../../../providers/providers_user/customer_provider.dart';
 import '../controllers/sales_controller.dart';
@@ -51,6 +52,7 @@ class _SaleFormState extends ConsumerState<SaleForm> {
   int _nextRowId = 0;
   final Map<int, SaleLineItemData> _rows = {};
   final Map<int, FocusNode> _productNodes = {};
+  final Map<int, ProductModel> _initialProducts = {};
 
   bool _submitting = false;
   bool _isActive = false;
@@ -98,8 +100,9 @@ class _SaleFormState extends ConsumerState<SaleForm> {
     super.dispose();
   }
 
-  void _addRow() {
+  void _addRow([ProductModel? product]) {
     final id = _nextRowId;
+    if (product != null) _initialProducts[id] = product;
     _productNodes[id] = FocusNode(debugLabel: 'Product $id');
     setState(
       () => _rows[_nextRowId++] = const SaleLineItemData(
@@ -120,6 +123,7 @@ class _SaleFormState extends ConsumerState<SaleForm> {
     final nextId = index + 1 < ids.length ? ids[index + 1] : ids[index - 1];
     _productNodes[nextId]?.requestFocus();
     setState(() => _rows.remove(rowId));
+    _initialProducts.remove(rowId);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _productNodes.remove(rowId)?.dispose();
     });
@@ -309,7 +313,7 @@ class _SaleFormState extends ConsumerState<SaleForm> {
                             size: AppButtonSize.sm,
                             variant: AppButtonVariant.secondary,
                             leading: const Icon(Icons.add, size: 16),
-                            onPressed: _submitting ? null : _addRow,
+                            onPressed: _submitting ? null : () => _addRow(),
                           ),
                         ),
                       ],
@@ -328,6 +332,8 @@ class _SaleFormState extends ConsumerState<SaleForm> {
                           onChanged: (data) =>
                               setState(() => _rows[entry.key] = data),
                           onRemove: () => _removeRow(entry.key),
+                          onAddAnotherUnit: _addRow,
+                          initialProduct: _initialProducts[entry.key],
                           canRemove: _rows.length > 1,
                           productFocus: _productNodes[entry.key]!,
                           autofocusProduct: entry.key == _rows.keys.last,

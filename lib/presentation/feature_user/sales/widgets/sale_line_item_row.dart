@@ -51,6 +51,8 @@ class SaleLineItemRow extends ConsumerStatefulWidget {
     required this.onChanged,
     required this.onRemove,
     required this.productFocus,
+    required this.onAddAnotherUnit,
+    this.initialProduct,
     this.canRemove = true,
     this.autofocusProduct = false,
   });
@@ -58,6 +60,8 @@ class SaleLineItemRow extends ConsumerStatefulWidget {
   final ValueChanged<SaleLineItemData> onChanged;
   final VoidCallback onRemove;
   final FocusNode productFocus;
+  final ValueChanged<ProductModel> onAddAnotherUnit;
+  final ProductModel? initialProduct;
   final bool canRemove;
   final bool autofocusProduct;
 
@@ -87,6 +91,11 @@ class _SaleLineItemRowState extends ConsumerState<SaleLineItemRow> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialProduct case final product?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _onProductSelected(product);
+      });
+    }
     if (widget.autofocusProduct) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && TickerMode.valuesOf(context).enabled)
@@ -398,6 +407,12 @@ class _SaleLineItemRowState extends ConsumerState<SaleLineItemRow> {
               onChanged: _onUnitSelected,
               focusNode: _sellingUnitFocus,
             ),
+            if (_unitOptions.length > 1)
+              TextButton.icon(
+                onPressed: () => widget.onAddAnotherUnit(_product!),
+                icon: const Icon(Icons.add),
+                label: const Text('Add another unit of this product'),
+              ),
             const SizedBox(height: AppSpacing.smMd),
           ],
           Row(
