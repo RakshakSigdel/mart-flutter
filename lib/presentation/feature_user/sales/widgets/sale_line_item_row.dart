@@ -82,6 +82,7 @@ class _SaleLineItemRowState extends ConsumerState<SaleLineItemRow> {
   bool _loadingUnits = false;
   String? _missingBarcode;
   bool _quickAdding = false;
+  int _unitRequest = 0;
 
   @override
   void initState() {
@@ -149,6 +150,7 @@ class _SaleLineItemRowState extends ConsumerState<SaleLineItemRow> {
   void _applyResolvedUnit(ProductSellingUnitModel unit) {
     final productId = unit.productId;
     if (productId == null) return;
+    final request = ++_unitRequest;
     setState(() {
       _product = ProductModel(
         id: productId,
@@ -165,10 +167,31 @@ class _SaleLineItemRowState extends ConsumerState<SaleLineItemRow> {
       _rateController.text = formatMoneyAmount(unit.sellingPrice);
     });
     _notify();
+    _loadScannedUnitOptions(productId, request);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && TickerMode.valuesOf(context).enabled)
         _quantityFocus.requestFocus();
     });
+  }
+
+  Future<void> _loadScannedUnitOptions(int productId, int request) async {
+    try {
+      final units = await ref
+          .read(inventoryProductsRemoteDataSourceProvider)
+          .sellingUnits(productId);
+      if (!mounted || request != _unitRequest || _product?.id != productId) {
+        return;
+      }
+      setState(() {
+        // Keep the resolved unit available even if the list is temporarily stale.
+        _unitOptions = units.any((option) => option.id == _unit?.id)
+            ? units
+            : [...units, if (_unit != null) _unit!];
+      });
+    } on ApiException catch (e) {
+      if (!mounted || request != _unitRequest) return;
+      AppSnackBar.error(context, e.message);
+    }
   }
 
   Future<void> _quickAdd() async {
@@ -206,6 +229,7 @@ class _SaleLineItemRowState extends ConsumerState<SaleLineItemRow> {
   }
 
   Future<void> _onProductSelected(ProductModel? product) async {
+    final request = ++_unitRequest;
     setState(() {
       _product = product;
       _missingBarcode = null;
@@ -220,7 +244,7 @@ class _SaleLineItemRowState extends ConsumerState<SaleLineItemRow> {
       final units = await ref
           .read(inventoryProductsRemoteDataSourceProvider)
           .sellingUnits(product.id);
-      if (!mounted || _product?.id != product.id) return;
+      if (!mounted || request != _unitRequest || _product?.id != product.id) return;
       ProductSellingUnitModel? defaultUnit;
       for (final unit in units) {
         if (unit.isDefault) {
@@ -249,7 +273,7 @@ class _SaleLineItemRowState extends ConsumerState<SaleLineItemRow> {
         (units.isEmpty ? _quantityFocus : _sellingUnitFocus).requestFocus();
       });
     } on ApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || request != _unitRequest) return;
       setState(() => _loadingUnits = false);
       AppSnackBar.error(context, e.message);
       if (TickerMode.valuesOf(context).enabled) _productFocus.requestFocus();
@@ -369,7 +393,8 @@ class _SaleLineItemRowState extends ConsumerState<SaleLineItemRow> {
               selectedItem: _unit,
               enabled: _unitOptions.isNotEmpty,
               items: _unitOptions,
-              itemLabel: (unit) => '${unit.unit.name} (${unit.unit.symbol})',
+              itemLabel: (unit) =>
+                  '${unit.unit.name} (${unit.unit.symbol}) · ${formatMoneyAmount(unit.sellingPrice)}',
               onChanged: _onUnitSelected,
               focusNode: _sellingUnitFocus,
             ),
