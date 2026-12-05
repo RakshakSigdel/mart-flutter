@@ -68,6 +68,7 @@ class AdminSidebar extends StatelessWidget {
               _SidebarTile(
                 label: entry.name,
                 icon: entry.icon ?? _fallbackIcon,
+                iconColor: entry.path == Routes.pos ? Colors.red : null,
                 selected: entry.path == selectedPath,
                 isCollapsed: isCollapsed,
                 onTap: () => onNavigate(entry.path),
@@ -80,6 +81,7 @@ class AdminSidebar extends StatelessWidget {
                   _SidebarTile(
                     label: child.name,
                     icon: entry.icon ?? _fallbackIcon,
+                    iconColor: child.path == Routes.pos ? Colors.red : null,
                     selected: child.path == selectedPath,
                     isCollapsed: true,
                     onTap: () => onNavigate(child.path),
@@ -99,6 +101,7 @@ class AdminSidebar extends StatelessWidget {
                       _SidebarTile(
                         label: child.name,
                         icon: child.icon ?? _fallbackIcon,
+                        iconColor: child.path == Routes.pos ? Colors.red : null,
                         selected: child.path == selectedPath,
                         isCollapsed: false,
                         indented: true,
@@ -380,10 +383,12 @@ class _SidebarTile extends StatelessWidget {
     required this.isCollapsed,
     required this.onTap,
     this.indented = false,
+    this.iconColor,
   });
 
   final String label;
   final IconData icon;
+  final Color? iconColor;
   final bool selected;
   final bool isCollapsed;
   final VoidCallback onTap;
@@ -424,7 +429,7 @@ class _SidebarTile extends StatelessWidget {
               children: [
                 if (indented && !isCollapsed)
                   const SizedBox(width: AppSpacing.lg),
-                Icon(icon, size: 22, color: foreground),
+                Icon(icon, size: 22, color: iconColor ?? foreground),
                 if (!isCollapsed) ...[
                   const SizedBox(width: AppSpacing.smMd),
                   Expanded(

@@ -204,7 +204,7 @@ class _AdminShellScreenState extends ConsumerState<AdminShellScreen> {
                   padding: const EdgeInsets.only(right: AppSpacing.sm),
                   child: TextButton.icon(
                     onPressed: () => _onNavigate(Routes.pos, isWide: isWide),
-                    icon: const Icon(Icons.point_of_sale_outlined),
+                    icon: const Icon(Icons.point_of_sale_outlined, color: Colors.red),
                     label: const Text('Make bill'),
                   ),
                 ),
